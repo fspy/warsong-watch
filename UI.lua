@@ -1,0 +1,973 @@
+-- Warsong Watch: the window. No slash commands; the minimap button and the
+-- options panel open it.
+
+local ADDON, NS = ...
+local UI = {}
+NS.UI = UI
+
+local C_BG = { 0.05, 0.05, 0.06, 0.96 }
+local C_RED = { 0.78, 0.18, 0.16 }
+local C_GREY = { 0.62, 0.62, 0.62 }
+local C_TEXT = { 0.92, 0.89, 0.82 }
+local C_GREEN = { 0.45, 0.85, 0.45 }
+
+local TABS = {
+	{ key = "encounters", label = "Encounters" },
+	{ key = "kos", label = "Kill on Sight" },
+	{ key = "guilds", label = "Guilds" },
+	{ key = "sync", label = "Sync" },
+}
+
+local function makeBackdrop(frame)
+	if not frame.SetBackdrop then
+		return
+	end
+	frame:SetBackdrop({
+		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+		tile = true,
+		tileSize = 32,
+		edgeSize = 24,
+		insets = { left = 8, right = 8, top = 8, bottom = 8 },
+	})
+end
+
+local function button(parent, text, width, height, onClick)
+	local widget = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	widget:SetSize(width or 80, height or 24)
+	widget:SetText(text or "")
+	if onClick then
+		widget:SetScript("OnClick", onClick)
+	end
+	return widget
+end
+
+local function editBox(parent, width, placeholder)
+	local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+	box:SetSize(width or 180, 22)
+	box:SetAutoFocus(false)
+	box:SetMaxLetters(64)
+	box:SetTextInsets(7, 7, 0, 0)
+	box:SetScript("OnEscapePressed", function(self)
+		self:ClearFocus()
+	end)
+	if placeholder then
+		local hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		hint:SetPoint("LEFT", 8, 0)
+		hint:SetText(placeholder)
+		box.hint = hint
+		box:SetScript("OnTextChanged", function(self)
+			hint:SetShown(self:GetText() == "")
+		end)
+	end
+	return box
+end
+
+local function label(parent, text, font, color)
+	local text_ = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+	text_:SetText(text or "")
+	if color then
+		text_:SetTextColor(unpack(color))
+	end
+	return text_
+end
+
+-- Reason checkboxes ----------------------------------------------------------
+-- A grid of real checkboxes: the tick is the selected state, and clicking a
+-- ticked reason removes it. No hidden dropdown state.
+
+local function createReasonGrid(parent, columns, width)
+	local grid = { buttons = {}, selected = {} }
+	columns = columns or 2
+	width = width or 200
+	for index, reason in ipairs(NS.Reasons) do
+		local column = (index - 1) % columns
+		local row = math.floor((index - 1) / columns)
+		local key = reason.key
+		local chip = CreateFrame("Button", nil, parent)
+		chip:SetSize(width, 22)
+		chip:SetPoint("TOPLEFT", column * (width + 8), -row * 26)
+
+		chip.bg = chip:CreateTexture(nil, "BACKGROUND")
+		chip.bg:SetAllPoints()
+		chip.bg:SetColorTexture(0.12, 0.12, 0.13, 0.9)
+
+		chip.label = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		chip.label:SetPoint("LEFT", 8, 0)
+		chip.label:SetPoint("RIGHT", -24, 0)
+		chip.label:SetJustifyH("LEFT")
+		chip.label:SetText(reason.label)
+
+		chip.check = chip:CreateTexture(nil, "OVERLAY")
+		chip.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+		chip.check:SetSize(16, 16)
+		chip.check:SetPoint("RIGHT", -6, 0)
+		chip.check:Hide()
+
+		chip:SetScript("OnClick", function()
+			if grid.selected[key] then
+				grid.selected[key] = nil
+			else
+				grid.selected[key] = true
+			end
+			grid:Refresh()
+		end)
+		chip:SetScript("OnEnter", function(self)
+			if not grid.selected[key] then
+				self.bg:SetColorTexture(0.2, 0.2, 0.22, 0.95)
+			end
+		end)
+		chip:SetScript("OnLeave", function()
+			grid:Refresh()
+		end)
+
+		grid.buttons[key] = chip
+	end
+
+	function grid:Refresh()
+		for key, chip in pairs(self.buttons) do
+			if self.selected[key] then
+				chip.bg:SetColorTexture(0.42, 0.1, 0.09, 0.95)
+				chip.label:SetTextColor(1, 0.93, 0.86)
+				chip.check:Show()
+			else
+				chip.bg:SetColorTexture(0.12, 0.12, 0.13, 0.9)
+				chip.label:SetTextColor(0.76, 0.76, 0.76)
+				chip.check:Hide()
+			end
+		end
+	end
+
+	function grid:Set(reasons)
+		self.selected = {}
+		for key in pairs(self.buttons) do
+			if reasons and reasons[key] then
+				self.selected[key] = true
+			end
+		end
+		self:Refresh()
+	end
+
+	function grid:Get()
+		local result = {}
+		for key, on in pairs(self.selected) do
+			if on then
+				result[key] = true
+			end
+		end
+		return result
+	end
+
+	function grid:Clear()
+		self.selected = {}
+		self:Refresh()
+	end
+
+	grid:Refresh()
+	return grid
+end
+
+-- Main frame ------------------------------------------------------------------
+
+function UI:Initialize()
+	if self.frame then
+		return
+	end
+
+	self.reasonKey = self.reasonKey or "ganker"
+
+	local frame = CreateFrame("Frame", "WarsongWatchFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	frame:SetSize(860, 600)
+	frame:SetFrameStrata("DIALOG")
+	frame:SetClampedToScreen(true)
+	frame:SetMovable(true)
+	frame:EnableMouse(true)
+	frame:RegisterForDrag("LeftButton")
+	frame:SetScript("OnDragStart", frame.StartMoving)
+	frame:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		UI:SavePosition()
+	end)
+	makeBackdrop(frame)
+	frame:Hide()
+	self.frame = frame
+
+	if NS.db.options.window then
+		local point = NS.db.options.window
+		frame:SetPoint(point.point or "CENTER", UIParent, point.point or "CENTER", point.x or 0, point.y or 0)
+	else
+		frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	end
+
+	-- Title -------------------------------------------------------------------
+	local title = label(frame, "Warsong Watch", "GameFontNormalHuge", C_TEXT)
+	title:SetPoint("TOPLEFT", 22, -16)
+	frame.title = title
+
+	local subtitle = label(frame, "WARSONG LEGACY  ·  KILL ON SIGHT", "GameFontNormalSmall", C_RED)
+	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 1, -2)
+
+	local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+	close:SetPoint("TOPRIGHT", -6, -6)
+
+	local divider = frame:CreateTexture(nil, "ARTWORK")
+	divider:SetColorTexture(unpack(C_RED))
+	divider:SetPoint("TOPLEFT", 18, -58)
+	divider:SetPoint("TOPRIGHT", -18, -58)
+	divider:SetHeight(1)
+
+	-- Tabs --------------------------------------------------------------------
+	self.tabButtons = {}
+	self.pages = {}
+	local tabX = 20
+	for index, tab in ipairs(TABS) do
+		local tabButton = CreateFrame("Button", nil, frame)
+		tabButton:SetSize(150, 28)
+		tabButton:SetPoint("TOPLEFT", tabX, -64)
+		tabButton:SetScript("OnClick", function()
+			UI:SetTab(tab.key)
+		end)
+		local text = label(tabButton, tab.label, "GameFontNormal", C_GREY)
+		text:SetAllPoints()
+		text:SetJustifyH("CENTER")
+		local underline = tabButton:CreateTexture(nil, "ARTWORK")
+		underline:SetColorTexture(unpack(C_RED))
+		underline:SetPoint("BOTTOMLEFT", 8, 0)
+		underline:SetPoint("BOTTOMRIGHT", -8, 0)
+		underline:SetHeight(2)
+		underline:Hide()
+		tabButton.text = text
+		tabButton.underline = underline
+		self.tabButtons[tab.key] = tabButton
+		tabX = tabX + 155
+	end
+
+	local pageTop = -98
+	for _, tab in ipairs(TABS) do
+		local page = CreateFrame("Frame", nil, frame)
+		page:SetPoint("TOPLEFT", 18, pageTop)
+		page:SetPoint("BOTTOMRIGHT", -18, 18)
+		page:Hide()
+		self.pages[tab.key] = page
+	end
+
+	self:BuildKOSPage(self.pages.kos)
+	self:BuildGuildPage(self.pages.guilds)
+	self:BuildEncountersPage(self.pages.encounters)
+	self:BuildSyncPage(self.pages.sync)
+	self:BuildEntryDialog()
+
+	self:SetTab("kos")
+	self:Refresh()
+end
+
+function UI:SavePosition()
+	local frame = self.frame
+	if not frame then
+		return
+	end
+	local point, _, _, x, y = frame:GetPoint(1)
+	NS.db.options.window = { point = point, x = x, y = y }
+end
+
+function UI:SetTab(key)
+	self.activeTab = key
+	for tabKey, tabButton in pairs(self.tabButtons) do
+		local active = tabKey == key
+		tabButton.underline:SetShown(active)
+		tabButton.text:SetTextColor(active and C_TEXT[1] or C_GREY[1], active and C_TEXT[2] or C_GREY[2], active and C_TEXT[3] or C_GREY[3])
+	end
+	for tabKey, page in pairs(self.pages) do
+		page:SetShown(tabKey == key)
+	end
+	self:Refresh()
+end
+
+function UI:Show()
+	if not self.frame then
+		return
+	end
+	self.frame:Show()
+	self:Refresh()
+end
+
+function UI:Toggle()
+	if not self.frame then
+		return
+	end
+	if self.frame:IsShown() then
+		self.frame:Hide()
+	else
+		self:Show()
+	end
+end
+
+function UI:Status(text, isError)
+	local page = self.pages and self.pages[self.activeTab]
+	if page and page.status then
+		page.status:SetText(text or "")
+		page.status:SetTextColor(isError and 1 or C_GREY[1], isError and 0.35 or C_GREY[2], isError and 0.3 or C_GREY[3])
+		page.statusShownAt = GetTime()
+		C_Timer.After(6, function()
+			if page.status and page.statusShownAt and GetTime() - page.statusShownAt >= 5.9 then
+				page.status:SetText("")
+			end
+		end)
+	end
+end
+
+-- KOS page --------------------------------------------------------------------
+
+local function createRow(parent)
+	local row = CreateFrame("Button", nil, parent)
+	row:SetHeight(30)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row.bg = row:CreateTexture(nil, "BACKGROUND")
+	row.bg:SetAllPoints()
+	row.bg:SetColorTexture(1, 1, 1, 0.03)
+
+	row.name = label(row, "", "GameFontNormal", C_TEXT)
+	row.name:SetPoint("LEFT", 8, 0)
+	row.name:SetWidth(200)
+	row.name:SetJustifyH("LEFT")
+
+	row.guild = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.guild:SetPoint("LEFT", 216, 0)
+	row.guild:SetWidth(150)
+	row.guild:SetJustifyH("LEFT")
+
+	row.reasons = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.reasons:SetPoint("LEFT", 370, 0)
+	row.reasons:SetWidth(220)
+	row.reasons:SetJustifyH("LEFT")
+
+	row.meta = label(row, "", "GameFontDisableSmall", C_GREY)
+	row.meta:SetPoint("RIGHT", -30, 0)
+	row.meta:SetJustifyH("RIGHT")
+
+	local remove = CreateFrame("Button", nil, row)
+	remove:SetSize(20, 20)
+	remove:SetPoint("RIGHT", -6, 0)
+	local removeText = remove:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	removeText:SetAllPoints()
+	removeText:SetText("×")
+	removeText:SetTextColor(0.9, 0.35, 0.3)
+	row.remove = remove
+
+	row:SetScript("OnEnter", function(self)
+		self.bg:SetColorTexture(1, 1, 1, 0.08)
+		if not self.tooltipLines then
+			return
+		end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		for index, tooltipLine in ipairs(self.tooltipLines) do
+			if tooltipLine.color then
+				GameTooltip:AddLine(tooltipLine.text, tooltipLine.color[1], tooltipLine.color[2], tooltipLine.color[3], true)
+			else
+				GameTooltip:AddLine(tooltipLine.text, 1, 1, 1, true)
+			end
+		end
+		GameTooltip:Show()
+	end)
+	row:SetScript("OnLeave", function(self)
+		self.bg:SetColorTexture(1, 1, 1, 0.03)
+		GameTooltip:Hide()
+	end)
+	return row
+end
+
+function UI:BuildKOSPage(page)
+	page.search = editBox(page, 220, "Search")
+	page.search:SetPoint("TOPLEFT", 0, 0)
+	page.search:SetScript("OnTextChanged", function(self)
+		if self.hint then
+			self.hint:SetShown(self:GetText() == "")
+		end
+		UI:RefreshKOS()
+	end)
+
+	page.count = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.count:SetPoint("TOPRIGHT", 0, -4)
+
+	page.nameBox = editBox(page, 240, "Character name")
+	page.nameBox:SetPoint("TOPLEFT", 0, -32)
+
+	page.addButton = button(page, "Add", 54, 24, function()
+		UI:StartAdd()
+	end)
+	page.addButton:SetPoint("LEFT", page.nameBox, "RIGHT", 8, 0)
+
+	page.targetButton = button(page, "Use target", 92, 24, function()
+		UI:UseTargetForBox()
+	end)
+	page.targetButton:SetPoint("LEFT", page.addButton, "RIGHT", 6, 0)
+
+	page.addTargetButton = button(page, "Add target", 94, 24, function()
+		UI:AddTarget()
+	end)
+	page.addTargetButton:SetPoint("LEFT", page.targetButton, "RIGHT", 6, 0)
+
+	page.nameBox:SetScript("OnEnterPressed", function()
+		UI:StartAdd()
+	end)
+
+	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 0, -66)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 24)
+	page.scroll = scroll
+
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(1, 1)
+	scroll:SetScrollChild(content)
+	page.content = content
+	page.rows = {}
+
+	page.empty = label(page, "No one on the kill-on-sight list yet.\n\nType a name, or target a player and press “Add target”.", "GameFontDisable", C_GREY)
+	page.empty:SetPoint("CENTER", page, "CENTER", 0, 40)
+	page.empty:SetJustifyH("CENTER")
+
+	page.status = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.status:SetPoint("BOTTOMLEFT", 2, 4)
+end
+
+function UI:RefreshKOS()
+	local page = self.pages and self.pages.kos
+	if not page then
+		return
+	end
+	local entries = NS:KOSList(page.search:GetText())
+	local content = page.content
+	local width = math.max(400, page.scroll:GetWidth() - 4)
+	content:SetWidth(width)
+	content:SetHeight(math.max(1, #entries * 30))
+	page.empty:SetShown(#entries == 0)
+	page.count:SetText(("%d on the list"):format(#entries))
+
+	for index, item in ipairs(entries) do
+		local row = page.rows[index]
+		if not row then
+			row = createRow(content)
+			page.rows[index] = row
+		end
+		row:SetWidth(width)
+		row:SetPoint("TOPLEFT", 0, -(index - 1) * 30)
+		row:Show()
+		row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.05 or 0.02)
+
+		local entry = item.entry
+		row.name:SetText(item.name)
+		local r, g, b = NS:ClassColor(entry.class)
+		row.name:SetTextColor(r, g, b)
+		row.guild:SetText(entry.guild or "")
+		local labels = NS.ReasonLabels(entry.reasons or {})
+		local shown = labels[1] and labels[1] or ""
+		if #labels > 1 then
+			shown = shown .. (shown ~= "" and ", " or "") .. labels[2]
+		end
+		if #labels > 2 then
+			shown = shown .. (" +%d"):format(#labels - 2)
+		end
+		row.reasons:SetText(shown)
+		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)))
+
+		row.tooltipLines = {
+			{ text = item.name, color = { r, g, b } },
+		}
+		if entry.guild then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = entry.guild, color = { 0.7, 0.7, 0.7 } }
+		end
+		if #labels > 0 then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(labels, ", ") }
+		end
+		if entry.note then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = entry.note, color = { 0.85, 0.8, 0.6 } }
+		end
+		row.tooltipLines[#row.tooltipLines + 1] = { text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)) }
+		row.tooltipLines[#row.tooltipLines + 1] = { text = "Click to edit  ·  Right-click to remove", color = { 0.6, 0.6, 0.6 } }
+
+		local name = item.name
+		row.remove:SetScript("OnClick", function()
+			NS:RemoveKOS(name)
+		end)
+		row:SetScript("OnClick", function(_, mouseButton)
+			if mouseButton == "RightButton" then
+				NS:RemoveKOS(name)
+			else
+				UI:OpenEntryDialog("kos", name, false)
+			end
+		end)
+	end
+
+	for index = #entries + 1, #page.rows do
+		page.rows[index]:Hide()
+	end
+end
+
+function UI:UseTargetForBox()
+	local name = NS:UnitFullName("target")
+	if not name then
+		self:Status("Target a player first.", true)
+		return
+	end
+	local page = self.pages.kos
+	page.nameBox:SetText(name)
+	page.nameBox:SetFocus()
+	page.nameBox:HighlightText()
+	self.pendingClass = NS:ClassFile("target")
+end
+
+function UI:StartAdd()
+	local name = NS:NormalizeName(self.pages.kos.nameBox:GetText())
+	if not name then
+		self:Status("Enter a character name.", true)
+		return
+	end
+	self:OpenEntryDialog("kos", name, true, nil)
+end
+
+function UI:AddTarget()
+	local name = NS:UnitFullName("target")
+	if not name then
+		self:Status("No player target.", true)
+		return
+	end
+	self:OpenEntryDialog("kos", name, true, NS:ClassFile("target"))
+end
+
+-- Guild page ------------------------------------------------------------------
+
+function UI:BuildGuildPage(page)
+	page.search = editBox(page, 220, "Search guilds")
+	page.search:SetPoint("TOPLEFT", 0, 0)
+	page.search:SetScript("OnTextChanged", function(self)
+		if self.hint then
+			self.hint:SetShown(self:GetText() == "")
+		end
+		UI:RefreshGuilds()
+	end)
+
+	page.count = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.count:SetPoint("TOPRIGHT", 0, -4)
+
+	page.nameBox = editBox(page, 240, "Guild name")
+	page.nameBox:SetPoint("TOPLEFT", 0, -32)
+
+	page.addButton = button(page, "Add guild", 90, 24, function()
+		UI:StartAddGuild()
+	end)
+	page.addButton:SetPoint("LEFT", page.nameBox, "RIGHT", 8, 0)
+
+	page.targetButton = button(page, "Use target's guild", 150, 24, function()
+		UI:UseTargetGuild()
+	end)
+	page.targetButton:SetPoint("LEFT", page.addButton, "RIGHT", 6, 0)
+
+	page.nameBox:SetScript("OnEnterPressed", function()
+		UI:StartAddGuild()
+	end)
+
+	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 0, -66)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 24)
+	page.scroll = scroll
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(1, 1)
+	scroll:SetScrollChild(content)
+	page.content = content
+	page.rows = {}
+
+	page.empty = label(page, "No guilds watched yet.\n\nAdd a guild name, or target a member and press “Use target's guild”.", "GameFontDisable", C_GREY)
+	page.empty:SetPoint("CENTER", page, "CENTER", 0, 40)
+	page.empty:SetJustifyH("CENTER")
+
+	page.status = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.status:SetPoint("BOTTOMLEFT", 2, 4)
+end
+
+function UI:RefreshGuilds()
+	local page = self.pages and self.pages.guilds
+	if not page then
+		return
+	end
+	local entries = NS:GuildList(page.search:GetText())
+	local content = page.content
+	local width = math.max(400, page.scroll:GetWidth() - 4)
+	content:SetWidth(width)
+	content:SetHeight(math.max(1, #entries * 30))
+	page.empty:SetShown(#entries == 0)
+	page.count:SetText(("%d guild(s)"):format(#entries))
+
+	for index, item in ipairs(entries) do
+		local row = page.rows[index]
+		if not row then
+			row = createRow(content)
+			row.guild:Hide()
+			row.name:SetWidth(300)
+			row.reasons:ClearAllPoints()
+			row.reasons:SetPoint("LEFT", 320, 0)
+			row.reasons:SetWidth(320)
+			page.rows[index] = row
+		end
+		row:SetWidth(width)
+		row:SetPoint("TOPLEFT", 0, -(index - 1) * 30)
+		row:Show()
+		row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.05 or 0.02)
+
+		local entry = item.entry
+		row.name:SetText(entry.name or item.key)
+		row.name:SetTextColor(1, 0.82, 0)
+		local labels = NS.ReasonLabels(entry.reasons or {})
+		row.reasons:SetText(#labels > 0 and table.concat(labels, ", ") or "")
+		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)))
+
+		row.tooltipLines = {
+			{ text = entry.name or item.key, color = { 1, 0.82, 0 } },
+			{ text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)) },
+		}
+		if #labels > 0 then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(labels, ", ") }
+		end
+
+		local guildName = entry.name or item.key
+		row.tooltipLines[#row.tooltipLines + 1] = { text = "Click to edit  ·  Right-click to remove", color = { 0.6, 0.6, 0.6 } }
+		row.remove:SetScript("OnClick", function()
+			NS:RemoveGuild(guildName)
+		end)
+		row:SetScript("OnClick", function(_, mouseButton)
+			if mouseButton == "RightButton" then
+				NS:RemoveGuild(guildName)
+			else
+				UI:OpenEntryDialog("guild", guildName, false)
+			end
+		end)
+	end
+
+	for index = #entries + 1, #page.rows do
+		page.rows[index]:Hide()
+	end
+end
+
+function UI:UseTargetGuild()
+	local guild = GetGuildInfo("target")
+	if not guild or guild == "" then
+		self:Status("Your target is not in a guild.", true)
+		return
+	end
+	local page = self.pages.guilds
+	page.nameBox:SetText(guild)
+	page.nameBox:SetFocus()
+end
+
+function UI:StartAddGuild()
+	local name = NS:NormalizeGuild(self.pages.guilds.nameBox:GetText())
+	if not name then
+		self:Status("Enter a guild name.", true)
+		return
+	end
+	self:OpenEntryDialog("guild", name, true, nil)
+end
+
+-- Entry dialog ---------------------------------------------------------------
+-- Add or edit a player or guild. Reasons are checkboxes, so the selected state
+-- is visible and clicking a ticked reason removes it.
+
+function UI:BuildEntryDialog()
+	if self.dialog then
+		return
+	end
+
+	local dialog = CreateFrame("Frame", "WarsongWatchEntryDialog", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	dialog:SetSize(480, 520)
+	dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	dialog:SetFrameStrata("FULLSCREEN_DIALOG")
+	dialog:SetClampedToScreen(true)
+	dialog:SetMovable(true)
+	dialog:EnableMouse(true)
+	dialog:RegisterForDrag("LeftButton")
+	dialog:SetScript("OnDragStart", dialog.StartMoving)
+	dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
+	makeBackdrop(dialog)
+	dialog:Hide()
+	self.dialog = dialog
+	tinsert(UISpecialFrames, "WarsongWatchEntryDialog")
+
+	local close = CreateFrame("Button", nil, dialog, "UIPanelCloseButton")
+	close:SetPoint("TOPRIGHT", -6, -6)
+
+	dialog.title = label(dialog, "Kill on sight", "GameFontNormalLarge", C_TEXT)
+	dialog.title:SetPoint("TOPLEFT", 20, -16)
+
+	dialog.nameLabel = label(dialog, "Name", "GameFontNormal", C_GREY)
+	dialog.nameLabel:SetPoint("TOPLEFT", 20, -54)
+
+	dialog.nameBox = editBox(dialog, 320, "Character name")
+	dialog.nameBox:SetPoint("TOPLEFT", 20, -72)
+
+	dialog.nameText = label(dialog, "", "GameFontHighlightLarge", C_TEXT)
+	dialog.nameText:SetPoint("TOPLEFT", 20, -76)
+	dialog.nameText:SetWidth(420)
+	dialog.nameText:SetJustifyH("LEFT")
+
+	dialog.guildLabel = label(dialog, "Guild", "GameFontNormal", C_GREY)
+	dialog.guildLabel:SetPoint("TOPLEFT", 20, -104)
+
+	dialog.guildBox = editBox(dialog, 320, "Guild (optional)")
+	dialog.guildBox:SetPoint("TOPLEFT", 20, -122)
+
+	dialog.reasonsLabel = label(dialog, "Reasons", "GameFontNormal", C_GREY)
+	dialog.reasonsLabel:SetPoint("TOPLEFT", 20, -156)
+
+	local anchor = CreateFrame("Frame", nil, dialog)
+	anchor:SetPoint("TOPLEFT", 20, -178)
+	anchor:SetSize(1, 1)
+	dialog.grid = createReasonGrid(anchor, 2, 205)
+
+	dialog.clearButton = button(dialog, "Clear reasons", 120, 22, function()
+		dialog.grid:Clear()
+	end)
+	dialog.clearButton:SetPoint("TOPLEFT", 20, -392)
+
+	dialog.noteLabel = label(dialog, "Private note", "GameFontNormal", C_GREY)
+	dialog.noteLabel:SetPoint("TOPLEFT", 20, -422)
+
+	dialog.noteBox = editBox(dialog, 420, "Only you see this")
+	dialog.noteBox:SetPoint("TOPLEFT", 20, -440)
+
+	dialog.save = button(dialog, "Save", 100, 24, function()
+		UI:SaveEntryDialog()
+	end)
+	dialog.save:SetPoint("BOTTOMRIGHT", -20, 18)
+
+	dialog.cancel = button(dialog, "Cancel", 100, 24, function()
+		dialog:Hide()
+	end)
+	dialog.cancel:SetPoint("RIGHT", dialog.save, "LEFT", -8, 0)
+
+	dialog.remove = button(dialog, "Remove", 100, 24, function()
+		UI:RemoveFromDialog()
+	end)
+	dialog.remove:SetPoint("BOTTOMLEFT", 20, 18)
+end
+
+function UI:OpenEntryDialog(kind, name, isNew, classFile)
+	local dialog = self.dialog
+	if not dialog then
+		return
+	end
+	local isGuild = kind == "guild"
+	local entry
+	if not isNew then
+		entry = isGuild and NS:GuildEntry(name) or NS:KOSEntry(name)
+		if not entry or entry.deleted then
+			return
+		end
+	end
+
+	dialog.kind = kind
+	dialog.editingName = (not isNew) and name or nil
+	dialog.classFile = classFile
+	dialog.isNew = isNew
+
+	if isGuild then
+		dialog.title:SetText(isNew and "Watch a guild" or "Edit guild")
+	else
+		dialog.title:SetText(isNew and "Add to kill on sight" or "Edit kill on sight")
+	end
+
+	dialog.nameLabel:SetText(isGuild and "Guild" or "Name")
+	if isNew then
+		dialog.nameBox:Show()
+		dialog.nameBox:SetText(name or "")
+		dialog.nameBox:SetFocus()
+		dialog.nameText:Hide()
+	else
+		dialog.nameBox:Hide()
+		dialog.nameText:SetText(name or "")
+		dialog.nameText:Show()
+	end
+
+	dialog.guildLabel:SetShown(not isGuild)
+	dialog.guildBox:SetShown(not isGuild)
+	dialog.noteLabel:SetShown(not isGuild)
+	dialog.noteBox:SetShown(not isGuild)
+
+	if isGuild then
+		dialog.guildBox:SetText("")
+		dialog.noteBox:SetText("")
+	else
+		dialog.guildBox:SetText(entry and entry.guild or "")
+		dialog.noteBox:SetText(entry and entry.note or "")
+		if isNew then
+			local targetName = NS:UnitFullName("target")
+			if targetName and targetName == NS:NormalizeName(name) then
+				dialog.guildBox:SetText(NS:UnitGuild("target") or "")
+			end
+		end
+	end
+
+	dialog.grid:Set(entry and entry.reasons or {})
+	dialog.remove:SetShown(not isNew)
+	dialog:Show()
+	dialog:Raise()
+end
+
+function UI:SaveEntryDialog()
+	local dialog = self.dialog
+	if not dialog then
+		return
+	end
+	local name = dialog.editingName or dialog.nameBox:GetText()
+	local reasons = dialog.grid:Get()
+	local entry, err
+
+	if dialog.kind == "guild" then
+		entry, err = NS:SaveGuild(name, reasons)
+		if not entry then
+			self:Status(err or "Could not save that guild.", true)
+			return
+		end
+		if dialog.isNew then
+			self.pages.guilds.nameBox:SetText("")
+		end
+		self:Status(("Saved guild %s."):format(entry.name))
+	else
+		entry, err = NS:SaveKOS(name, dialog.guildBox:GetText(), reasons, dialog.noteBox:GetText(), dialog.classFile)
+		if not entry then
+			self:Status(err or "Could not save that name.", true)
+			return
+		end
+		if dialog.isNew then
+			self.pages.kos.nameBox:SetText("")
+		end
+		self:Status(("Saved %s."):format(name))
+	end
+	dialog:Hide()
+	self:Refresh()
+end
+
+function UI:RemoveFromDialog()
+	local dialog = self.dialog
+	if not dialog then
+		return
+	end
+	local name = dialog.editingName or dialog.nameBox:GetText()
+	if dialog.kind == "guild" then
+		NS:RemoveGuild(name)
+	else
+		NS:RemoveKOS(name)
+	end
+	dialog:Hide()
+	self:Refresh()
+end
+
+-- Encounters page -------------------------------------------------------------
+
+function UI:BuildEncountersPage(page)
+	local title = label(page, "Recent encounters", "GameFontNormalLarge", C_TEXT)
+	title:SetPoint("TOPLEFT", 0, -4)
+
+	local body = label(page,
+		"Automatic detection is the next milestone.\n\n" ..
+		"Nameplates, target, focus and mouseover will be scanned the way Forever allows " ..
+		"(no combat log payload), and every fight will be recorded with where and when it happened.\n\n" ..
+		"Until then, use “Add target” on the Kill on Sight page.",
+		"GameFontHighlight", C_GREY)
+	body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
+	body:SetWidth(700)
+	body:SetJustifyH("LEFT")
+	body:SetSpacing(3)
+
+	page.status = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.status:SetPoint("BOTTOMLEFT", 2, 4)
+end
+
+-- Sync page -------------------------------------------------------------------
+
+function UI:BuildSyncPage(page)
+	local title = label(page, "Live sync", "GameFontNormalLarge", C_TEXT)
+	title:SetPoint("TOPLEFT", 0, -4)
+
+	local body = label(page,
+		"The transport is measured and chosen; the engine is the next build.\n\n" ..
+		"Group or guild: party/raid/guild broadcast with four prefixes — the full list in " ..
+		"seconds, each later change one message.\n" ..
+		"Named peers: whisper — one send per peer, about 0.2 s for 500 entries.\n" ..
+		"Discovery: the custom channel below, HELLO only.",
+		"GameFontHighlight", C_GREY)
+	body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
+	body:SetWidth(700)
+	body:SetJustifyH("LEFT")
+	body:SetSpacing(3)
+
+	local modeLabel = label(page, "Sync with", "GameFontNormal", C_TEXT)
+	modeLabel:SetPoint("TOPLEFT", 0, -180)
+
+	page.modeButton = button(page, "Named peers", 170, 24, function()
+		if not (MenuUtil and MenuUtil.CreateContextMenu) then
+			return
+		end
+		MenuUtil.CreateContextMenu(page.modeButton, function(_, root)
+			root:CreateButton("Named peers", function()
+				NS.db.sync.mode = "peers"
+				UI:RefreshSync()
+			end)
+			root:CreateButton("Party / raid", function()
+				NS.db.sync.mode = "group"
+				UI:RefreshSync()
+			end)
+			root:CreateButton("Guild", function()
+				NS.db.sync.mode = "guild"
+				UI:RefreshSync()
+			end)
+		end)
+	end)
+	page.modeButton:SetPoint("LEFT", modeLabel, "RIGHT", 12, 0)
+
+	local channelLabel = label(page, "Channel", "GameFontNormal", C_TEXT)
+	channelLabel:SetPoint("TOPLEFT", 0, -216)
+
+	page.channelBox = editBox(page, 220, "WSWSYNC")
+	page.channelBox:SetPoint("LEFT", channelLabel, "RIGHT", 12, 0)
+	page.channelBox:SetText(NS.db.sync.channel or NS.DEFAULT_CHANNEL)
+	page.channelBox:SetScript("OnEnterPressed", function(self)
+		NS.db.sync.channel = self:GetText()
+		self:ClearFocus()
+	end)
+	page.channelBox:SetScript("OnEditFocusLost", function(self)
+		NS.db.sync.channel = self:GetText()
+	end)
+
+	page.statusLabel = label(page, "", "GameFontHighlight", C_GREY)
+	page.statusLabel:SetPoint("TOPLEFT", 0, -272)
+	page.statusLabel:SetWidth(700)
+	page.statusLabel:SetJustifyH("LEFT")
+
+	page.status = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.status:SetPoint("BOTTOMLEFT", 2, 4)
+end
+
+function UI:RefreshSync()
+	local page = self.pages and self.pages.sync
+	if not page then
+		return
+	end
+	local names = { peers = "Named peers", group = "Party / raid", guild = "Guild" }
+	page.modeButton:SetText(names[NS.db.sync.mode] or "Named peers")
+	page.statusLabel:SetText("Engine pending: settings above are saved and will be used by the sync build.")
+end
+
+-- Global refresh --------------------------------------------------------------
+
+function UI:Refresh()
+	if not self.frame then
+		return
+	end
+	local kos, guilds = NS:Counts()
+	self:RefreshKOS()
+	self:RefreshGuilds()
+	self:RefreshSync()
+	local title = self.frame.title
+	if title then
+		title:SetText(("Warsong Watch  ·  %d KOS  ·  %d guilds"):format(kos, guilds))
+	end
+end

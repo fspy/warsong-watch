@@ -1,0 +1,49 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+
+      - name: Lua 5.1 syntax
+        run: |
+          set -euo pipefail
+          for file in *.lua; do
+            luac5.1 -p "$file"
+          done
+
+      - name: TOC version and files
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^## Version: //p' WarsongWatch.toc | tr -d '\r')
+          echo "TOC version: $version"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "TOC version must be X.Y.Z"
+            exit 1
+          fi
+          while IFS= read -r line; do
+            case "$line" in
+              ''|\#\#*) continue ;;
+            esac
+            if [ ! -f "$line" ]; then
+              echo "TOC references a missing file: $line"
+              exit 1
+            fi
+          done < WarsongWatch.toc
+
+      - name: UI smoke test
+        run: lua5.1 tools/smoke.lua

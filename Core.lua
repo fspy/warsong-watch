@@ -1,0 +1,464 @@
+-- Warsong Watch: kill-on-sight list, guild watch and encounter tracking.
+--
+-- This file owns the saved data and the small helpers the UI and the sync
+-- engine share. Records are kept after removal as tombstones (deleted=true)
+-- so a stale peer cannot resurrect them; the UI hides them.
+
+local ADDON, NS = ...
+_G.WarsongWatch = NS
+
+NS.ADDON = ADDON
+NS.VERSION = "0.1.0"
+NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
+NS.DEFAULT_CHANNEL = "WSWSYNC"
+NS.PROTOCOL = 1
+
+NS.Reasons = {
+	{ key = "ganker", label = "Ganker" },
+	{ key = "camper", label = "Corpse camper" },
+	{ key = "town", label = "Town killer" },
+	{ key = "group", label = "Group ganker" },
+	{ key = "stealth", label = "Stealth camper" },
+	{ key = "runner", label = "Flight risk" },
+	{ key = "toxic", label = "Toxic" },
+	{ key = "ninja", label = "Ninja" },
+	{ key = "scammer", label = "Scammer" },
+	{ key = "griefer", label = "Griefer" },
+	{ key = "wpvp", label = "World PvP" },
+	{ key = "bg", label = "Battleground" },
+	{ key = "duel", label = "Duel cheat" },
+	{ key = "faction", label = "Faction target" },
+	{ key = "guildkos", label = "Guild KOS" },
+	{ key = "other", label = "Other" },
+}
+
+NS.ReasonByKey = {}
+for index, reason in ipairs(NS.Reasons) do
+	reason.index = index
+	NS.ReasonByKey[reason.key] = reason
+end
+
+local DEFAULTS = {
+	version = 1,
+	kos = {},
+	guilds = {},
+	seen = {},
+	sync = {
+		enabled = false,
+		mode = "peers",        -- peers | group | guild
+		channel = "WSWSYNC",
+		peers = {},
+		lastSync = 0,
+	},
+	options = {
+		minimap = true,
+		minimapAngle = 200,
+		sound = true,
+		popup = true,
+	},
+}
+
+local function fillDefaults(target, defaults)
+	for key, value in pairs(defaults) do
+		if type(value) == "table" then
+			if type(target[key]) ~= "table" then
+				target[key] = {}
+			end
+			fillDefaults(target[key], value)
+		elseif target[key] == nil then
+			target[key] = value
+		end
+	end
+end
+
+function NS:InitDB()
+	if type(WarsongWatchDB) ~= "table" then
+		WarsongWatchDB = {}
+	end
+	fillDefaults(WarsongWatchDB, DEFAULTS)
+	NS.db = WarsongWatchDB
+end
+
+function NS:Now()
+	return (GetServerTime and GetServerTime()) or time()
+end
+
+-- Names ----------------------------------------------------------------------
+-- Forever characters carry a surname, handed back as UnitName's second value.
+-- Chat and whisper targets use "First Surname" with a space.
+
+local function surnameSeparator()
+	local constants = Constants and Constants.CharacterNameSeparatorConsts
+	local separator = constants and constants.CHARACTERNAME_SURNAME_SEPARATOR
+	if type(separator) == "string" and separator ~= "" then
+		return separator
+	end
+	return " "
+end
+
+function NS:JoinSurname(first, surname)
+	if type(first) ~= "string" or first == "" then
+		return nil
+	end
+	if issecretvalue and issecretvalue(first) then
+		return nil
+	end
+	if type(surname) ~= "string" or surname == "" then
+		return first
+	end
+	if issecretvalue and issecretvalue(surname) then
+		return first
+	end
+	local tail = surnameSeparator() .. surname
+	if first:sub(-#tail) == tail then
+		return first
+	end
+	return first .. tail
+end
+
+function NS:PlayerFullName()
+	local reader = UnitNameUnmodified or UnitName
+	local first, surname = reader("player")
+	return NS:JoinSurname(first, surname)
+end
+
+function NS:UnitFullName(unit)
+	local first, surname = UnitName(unit)
+	if type(first) ~= "string" or first == "" or first == UNKNOWNOBJECT then
+		return nil
+	end
+	return NS:JoinSurname(first, surname)
+end
+
+function NS:UnitGuild(unit)
+	local guild = GetGuildInfo(unit)
+	if issecretvalue and issecretvalue(guild) then
+		return nil
+	end
+	if type(guild) ~= "string" or guild == "" then
+		return nil
+	end
+	return guild
+end
+
+function NS:NormalizeName(name)
+	if type(name) ~= "string" then
+		return nil
+	end
+	name = name:gsub("^%s+", ""):gsub("%s+$", "")
+	if name == "" or name == UNKNOWNOBJECT then
+		return nil
+	end
+	return name
+end
+
+function NS:NormalizeGuild(name)
+	name = NS:NormalizeName(name)
+	if not name then
+		return nil
+	end
+	return name, name:lower()
+end
+
+-- Records --------------------------------------------------------------------
+
+function NS:KOSEntry(name)
+	return name and NS.db.kos[name] or nil
+end
+
+function NS:IsKOS(name)
+	local entry = NS:KOSEntry(name)
+	return entry ~= nil and not entry.deleted
+end
+
+function NS:AddKOS(name, reasonKey, note, classFile, guild)
+	name = NS:NormalizeName(name)
+	if not name then
+		return nil, "Enter a character name."
+	end
+	local entry = NS.db.kos[name]
+	if not entry then
+		entry = {
+			addedBy = NS:PlayerFullName() or "?",
+			addedAt = time(),
+		}
+		NS.db.kos[name] = entry
+	end
+	entry.deleted = nil
+	entry.reasons = entry.reasons or {}
+	if reasonKey and NS.ReasonByKey[reasonKey] then
+		entry.reasons[reasonKey] = true
+	end
+	if note and note ~= "" then
+		entry.note = note
+	end
+	if classFile then
+		entry.class = classFile
+	end
+	if guild and guild ~= "" then
+		entry.guild = guild
+	end
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+	return entry
+end
+
+function NS:RemoveKOS(name)
+	local entry = NS:KOSEntry(name)
+	if not entry or entry.deleted then
+		return false
+	end
+	entry.deleted = true
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+	return true
+end
+
+function NS:SetKOSNote(name, note)
+	local entry = NS:KOSEntry(name)
+	if not entry then
+		return
+	end
+	entry.note = note ~= "" and note or nil
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+end
+
+-- Replace the whole reason set and optional note/guild for a player.
+function NS:SaveKOS(name, guild, reasons, note, classFile)
+	local entry, err = NS:AddKOS(name, nil, nil, classFile)
+	if not entry then
+		return nil, err
+	end
+	entry.reasons = {}
+	for key in pairs(reasons or {}) do
+		if NS.ReasonByKey[key] then
+			entry.reasons[key] = true
+		end
+	end
+	entry.note = (note and note ~= "") and note or nil
+	entry.guild = (guild and guild ~= "") and guild or nil
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+	return entry
+end
+
+function NS:GuildKey(name)
+	local _, key = NS:NormalizeGuild(name)
+	return key
+end
+
+function NS:GuildEntry(name)
+	local key = NS:GuildKey(name)
+	return key and NS.db.guilds[key] or nil
+end
+
+function NS:IsGuildKOS(name)
+	local entry = NS:GuildEntry(name)
+	return entry ~= nil and not entry.deleted
+end
+
+function NS:AddGuild(name, reasonKey)
+	local display, key = NS:NormalizeGuild(name)
+	if not display then
+		return nil, "Enter a guild name."
+	end
+	local entry = NS.db.guilds[key]
+	if not entry then
+		entry = {
+			name = display,
+			addedBy = NS:PlayerFullName() or "?",
+			addedAt = time(),
+		}
+		NS.db.guilds[key] = entry
+	end
+	entry.deleted = nil
+	entry.reasons = entry.reasons or {}
+	if reasonKey and NS.ReasonByKey[reasonKey] then
+		entry.reasons[reasonKey] = true
+	end
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+	return entry
+end
+
+function NS:RemoveGuild(name)
+	local entry = NS:GuildEntry(name)
+	if not entry or entry.deleted then
+		return false
+	end
+	entry.deleted = true
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+	return true
+end
+
+function NS:SaveGuild(name, reasons)
+	local entry, err = NS:AddGuild(name)
+	if not entry then
+		return nil, err
+	end
+	entry.reasons = {}
+	for key in pairs(reasons or {}) do
+		if NS.ReasonByKey[key] then
+			entry.reasons[key] = true
+		end
+	end
+	entry.changed = NS:Now()
+	NS:NotifyChange()
+	return entry
+end
+
+-- Lists ----------------------------------------------------------------------
+
+local function reasonLabels(reasons)
+	local labels = {}
+	for _, reason in ipairs(NS.Reasons) do
+		if reasons[reason.key] then
+			labels[#labels + 1] = reason.label
+		end
+	end
+	return labels
+end
+
+NS.ReasonLabels = reasonLabels
+
+function NS:KOSList(filter)
+	filter = type(filter) == "string" and filter:lower() or ""
+	local list = {}
+	for name, entry in pairs(NS.db.kos) do
+		if not entry.deleted then
+			if filter == ""
+				or name:lower():find(filter, 1, true)
+				or (entry.guild or ""):lower():find(filter, 1, true) then
+				list[#list + 1] = { name = name, entry = entry }
+			end
+		end
+	end
+	table.sort(list, function(left, right)
+		return (left.entry.addedAt or 0) > (right.entry.addedAt or 0)
+	end)
+	return list
+end
+
+function NS:GuildList(filter)
+	filter = type(filter) == "string" and filter:lower() or ""
+	local list = {}
+	for key, entry in pairs(NS.db.guilds) do
+		if not entry.deleted then
+			if filter == "" or (entry.name or key):lower():find(filter, 1, true) then
+				list[#list + 1] = { key = key, entry = entry }
+			end
+		end
+	end
+	table.sort(list, function(left, right)
+		return (left.entry.name or ""):lower() < (right.entry.name or ""):lower()
+	end)
+	return list
+end
+
+function NS:SeenList(filter)
+	filter = type(filter) == "string" and filter:lower() or ""
+	local list = {}
+	for name, entry in pairs(NS.db.seen) do
+		if filter == "" or name:lower():find(filter, 1, true) then
+			list[#list + 1] = { name = name, entry = entry }
+		end
+	end
+	table.sort(list, function(left, right)
+		return (left.entry.lastSeen or 0) > (right.entry.lastSeen or 0)
+	end)
+	return list
+end
+
+function NS:Counts()
+	local kos, guilds = 0, 0
+	for _, entry in pairs(NS.db.kos) do
+		if not entry.deleted then
+			kos = kos + 1
+		end
+	end
+	for _, entry in pairs(NS.db.guilds) do
+		if not entry.deleted then
+			guilds = guilds + 1
+		end
+	end
+	return kos, guilds
+end
+
+-- Presentation helpers -------------------------------------------------------
+
+function NS:ClassColor(classFile)
+	local color = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+	if color then
+		return color.r, color.g, color.b
+	end
+	return 1, 0.82, 0
+end
+
+function NS:ClassFile(unit)
+	local _, classFile = UnitClass(unit)
+	if issecretvalue and issecretvalue(classFile) then
+		return nil
+	end
+	return classFile
+end
+
+function NS:TimeAgo(stamp)
+	if not stamp then
+		return ""
+	end
+	local delta = math.max(0, time() - stamp)
+	if delta < 60 then
+		return "just now"
+	elseif delta < 3600 then
+		return ("%dm ago"):format(math.floor(delta / 60))
+	elseif delta < 86400 then
+		return ("%dh ago"):format(math.floor(delta / 3600))
+	elseif delta < 30 * 86400 then
+		return ("%dd ago"):format(math.floor(delta / 86400))
+	end
+	return date("%Y-%m-%d", stamp)
+end
+
+-- Change notification --------------------------------------------------------
+
+function NS:NotifyChange()
+	if NS.UI then
+		NS.UI:Refresh()
+	end
+	if NS.Sync then
+		NS.Sync:MarkDirty()
+	end
+end
+
+function NS:Toggle()
+	if NS.UI then
+		NS.UI:Toggle()
+	end
+end
+
+function NS:OpenOptions()
+	if NS.Options and NS.Options.Open then
+		NS.Options:Open()
+	end
+end
+
+-- Boot -----------------------------------------------------------------------
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:SetScript("OnEvent", function(_, event, addon)
+	if event == "ADDON_LOADED" and addon == ADDON then
+		NS:InitDB()
+		if NS.UI then
+			NS.UI:Initialize()
+		end
+		if NS.Minimap then
+			NS.Minimap:Initialize()
+		end
+		if NS.Options then
+			NS.Options:Initialize()
+		end
+	end
+end)

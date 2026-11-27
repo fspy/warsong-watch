@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag against the TOC version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          toc=$(sed -n 's/^## Version: //p' WarsongWatch.toc | tr -d '\r')
+          echo "tag=$tag toc=$toc"
+          if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag must be vX.Y.Z"
+            exit 1
+          fi
+          if [ "$tag" != "$toc" ]; then
+            echo "Tag v$tag does not match the TOC version $toc"
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 zip
+          for file in *.lua; do
+            luac5.1 -p "$file"
+          done
+          lua5.1 tools/smoke.lua
+
+      - name: Build the versioned zip
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          interface=$(sed -n 's/^## Interface: //p' WarsongWatch.toc | tr -d '\r' | cut -d, -f1 | tr -d ' ')
+          echo "interface=$interface"
+          rm -rf dist
+          mkdir -p dist/WarsongWatch
+          rsync -a \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'dist' \
+            --exclude '.gitignore' \
+            --exclude '.pkgmeta' \
+            --exclude 'README.md' \
+            --exclude 'CHANGELOG.md' \
+            --exclude 'LICENSE' \
+            --exclude 'tools' \
+            --exclude '*.zip' \
+            ./ dist/WarsongWatch/
+          (cd dist && zip -qr "WarsongWatch-${version}-forever.zip" WarsongWatch)
+          test -f "dist/WarsongWatch-${version}-forever.zip"
+          cat > dist/release.json <<EOF
+          {
+            "releases": [
+              {
+                "filename": "WarsongWatch-${version}-forever.zip",
+                "nolib": false,
+                "metadata": [
+                  {
+                    "flavor": "forever",
+                    "interface": ${interface}
+                  }
+                ]
+              }
+            ]
+          }
+          EOF
+          echo "--- release.json"
+          cat dist/release.json
+          echo "--- zip contents"
+          unzip -l "dist/WarsongWatch-${version}-forever.zip"
+
+      - name: Publish the release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/WarsongWatch-*.zip
+            dist/release.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: false
