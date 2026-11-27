@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+- Live sync: guild-pinned broadcast by default, party/raid and named peers as options.
+- HELLO/DIFF catch-up by server time, per-author sequence, tombstones, reasons,
+  added-by and guild name.
+- Bulk diffs compressed with the client's Deflate + Base64, split and reassembled;
+  plain fallback when compression is unavailable or not smaller.
+- Four message prefixes for broadcast (40 burst, then ~4/s); whispers for peers.
+- No channel and no default channel name; guild sync pauses outside the pinned guild.
+- Sync tab: on/off, sync guild, mode, peers, status, sync now; 1 s status refresh.
+
+
 ## 0.1.0
 
 - Main window with Encounters / Kill on Sight / Guilds / Sync tabs.

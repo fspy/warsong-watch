@@ -259,6 +259,14 @@ function UI:Initialize()
 
 	self:SetTab("kos")
 	self:Refresh()
+
+	if not self.syncTicker then
+		self.syncTicker = C_Timer.NewTicker(1, function()
+			if UI.frame and UI.frame:IsShown() and UI.activeTab == "sync" then
+				UI:RefreshSync()
+			end
+		end)
+	end
 end
 
 function UI:SavePosition()
@@ -888,58 +896,107 @@ function UI:BuildSyncPage(page)
 	title:SetPoint("TOPLEFT", 0, -4)
 
 	local body = label(page,
-		"The transport is measured and chosen; the engine is the next build.\n\n" ..
-		"Group or guild: party/raid/guild broadcast with four prefixes — the full list in " ..
-		"seconds, each later change one message.\n" ..
-		"Named peers: whisper — one send per peer, about 0.2 s for 500 entries.\n" ..
-		"Discovery: the custom channel below, HELLO only.",
+		"Guild: one broadcast to every Warsong Legacy member running Warsong Watch.\n" ..
+		"Party / raid: one broadcast to the group. Named peers: whispers to the names below.\n" ..
+		"No channel, no default name. Guild sync only runs while you are in the guild above.",
 		"GameFontHighlight", C_GREY)
-	body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
-	body:SetWidth(700)
+	body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
+	body:SetWidth(780)
 	body:SetJustifyH("LEFT")
 	body:SetSpacing(3)
 
-	local modeLabel = label(page, "Sync with", "GameFontNormal", C_TEXT)
-	modeLabel:SetPoint("TOPLEFT", 0, -180)
+	page.enableButton = button(page, "Live sync: On", 150, 24, function()
+		if NS.Sync then
+			NS.Sync:SetEnabled(not NS.Sync:Enabled())
+			UI:RefreshSync()
+		end
+	end)
+	page.enableButton:SetPoint("TOPLEFT", 0, -112)
 
-	page.modeButton = button(page, "Named peers", 170, 24, function()
-		if not (MenuUtil and MenuUtil.CreateContextMenu) then
+	local guildLabel = label(page, "Sync guild", "GameFontNormal", C_TEXT)
+	guildLabel:SetPoint("TOPLEFT", 0, -152)
+
+	page.guildBox = editBox(page, 260, "Warsong Legacy")
+	page.guildBox:SetPoint("LEFT", guildLabel, "RIGHT", 12, 0)
+	page.guildBox:SetScript("OnEnterPressed", function(self)
+		NS.db.sync.guild = (self:GetText():gsub("^%s+", ""):gsub("%s+$", ""))
+		self:ClearFocus()
+		if NS.Sync then
+			NS.Sync:SendHello(true)
+		end
+		UI:RefreshSync()
+	end)
+	page.guildBox:SetScript("OnEditFocusLost", function(self)
+		NS.db.sync.guild = (self:GetText():gsub("^%s+", ""):gsub("%s+$", ""))
+		if NS.Sync then
+			NS.Sync:SendHello(true)
+		end
+		UI:RefreshSync()
+	end)
+
+	local modeLabel = label(page, "Sync with", "GameFontNormal", C_TEXT)
+	modeLabel:SetPoint("TOPLEFT", 0, -190)
+
+	page.modeButton = button(page, "Guild", 170, 24, function()
+		local modes = { "guild", "group", "peers" }
+		if MenuUtil and MenuUtil.CreateContextMenu then
+			MenuUtil.CreateContextMenu(page.modeButton, function(_, root)
+				root:CreateButton("Guild", function()
+					if NS.Sync then NS.Sync:SetMode("guild") end
+					UI:RefreshSync()
+				end)
+				root:CreateButton("Party / raid", function()
+					if NS.Sync then NS.Sync:SetMode("group") end
+					UI:RefreshSync()
+				end)
+				root:CreateButton("Named peers", function()
+					if NS.Sync then NS.Sync:SetMode("peers") end
+					UI:RefreshSync()
+				end)
+			end)
 			return
 		end
-		MenuUtil.CreateContextMenu(page.modeButton, function(_, root)
-			root:CreateButton("Named peers", function()
-				NS.db.sync.mode = "peers"
-				UI:RefreshSync()
-			end)
-			root:CreateButton("Party / raid", function()
-				NS.db.sync.mode = "group"
-				UI:RefreshSync()
-			end)
-			root:CreateButton("Guild", function()
-				NS.db.sync.mode = "guild"
-				UI:RefreshSync()
-			end)
-		end)
+		for index, mode in ipairs(modes) do
+			if mode == NS.db.sync.mode then
+				NS.db.sync.mode = modes[(index % #modes) + 1]
+				break
+			end
+		end
+		UI:RefreshSync()
 	end)
 	page.modeButton:SetPoint("LEFT", modeLabel, "RIGHT", 12, 0)
 
-	local channelLabel = label(page, "Channel", "GameFontNormal", C_TEXT)
-	channelLabel:SetPoint("TOPLEFT", 0, -216)
+	local peersLabel = label(page, "Peers", "GameFontNormal", C_TEXT)
+	peersLabel:SetPoint("TOPLEFT", 0, -228)
 
-	page.channelBox = editBox(page, 220, "WSWSYNC")
-	page.channelBox:SetPoint("LEFT", channelLabel, "RIGHT", 12, 0)
-	page.channelBox:SetText(NS.db.sync.channel or NS.DEFAULT_CHANNEL)
-	page.channelBox:SetScript("OnEnterPressed", function(self)
-		NS.db.sync.channel = self:GetText()
+	page.peersBox = editBox(page, 540, "Full names, comma separated")
+	page.peersBox:SetPoint("LEFT", peersLabel, "RIGHT", 12, 0)
+	page.peersBox:SetScript("OnEnterPressed", function(self)
+		if NS.Sync then
+			NS.Sync:SetPeers(self:GetText())
+			NS.Sync:SendHello(true)
+		end
 		self:ClearFocus()
+		UI:RefreshSync()
 	end)
-	page.channelBox:SetScript("OnEditFocusLost", function(self)
-		NS.db.sync.channel = self:GetText()
+	page.peersBox:SetScript("OnEditFocusLost", function(self)
+		if NS.Sync then
+			NS.Sync:SetPeers(self:GetText())
+		end
+		UI:RefreshSync()
 	end)
+
+	page.syncButton = button(page, "Sync now", 110, 24, function()
+		if NS.Sync then
+			NS.Sync:SendHello(true)
+			UI:Status("Sync requested.")
+		end
+	end)
+	page.syncButton:SetPoint("TOPLEFT", 0, -264)
 
 	page.statusLabel = label(page, "", "GameFontHighlight", C_GREY)
-	page.statusLabel:SetPoint("TOPLEFT", 0, -272)
-	page.statusLabel:SetWidth(700)
+	page.statusLabel:SetPoint("TOPLEFT", 0, -304)
+	page.statusLabel:SetWidth(780)
 	page.statusLabel:SetJustifyH("LEFT")
 
 	page.status = label(page, "", "GameFontHighlightSmall", C_GREY)
@@ -951,9 +1008,26 @@ function UI:RefreshSync()
 	if not page then
 		return
 	end
-	local names = { peers = "Named peers", group = "Party / raid", guild = "Guild" }
-	page.modeButton:SetText(names[NS.db.sync.mode] or "Named peers")
-	page.statusLabel:SetText("Engine pending: settings above are saved and will be used by the sync build.")
+	if not (NS.Sync and NS.db.sync) then
+		page.statusLabel:SetText("Sync engine not loaded.")
+		return
+	end
+	local status = NS.Sync:Status()
+	local names = { guild = "Guild", group = "Party / raid", peers = "Named peers" }
+	page.enableButton:SetText(status.enabled and "Live sync: On" or "Live sync: Off")
+	page.modeButton:SetText(names[status.mode] or "Guild")
+	if not page.guildBox:HasFocus() then
+		page.guildBox:SetText(NS.db.sync.guild or "")
+	end
+	if not page.peersBox:HasFocus() then
+		page.peersBox:SetText(NS.Sync:PeersText())
+	end
+	page.statusLabel:SetText(status.text or "")
+	if status.paused then
+		page.statusLabel:SetTextColor(1, 0.45, 0.35)
+	else
+		page.statusLabel:SetTextColor(0.7, 0.7, 0.7)
+	end
 end
 
 -- Global refresh --------------------------------------------------------------

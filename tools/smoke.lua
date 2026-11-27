@@ -50,6 +50,7 @@ local function widget(kind)
 	function w:SetTextInsets() end
 	function w:SetFocus() end
 	function w:ClearFocus() end
+	function w:HasFocus() return false end
 	function w:HighlightText() end
 	function w:Show() self.shown = true end
 	function w:Hide() self.shown = false end
@@ -117,6 +118,27 @@ C_Timer = {}
 function C_Timer.After(delay, fn)
 	timers[#timers + 1] = { at = now + delay, fn = fn }
 end
+function C_Timer.NewTicker(interval, fn)
+	local ticker = { interval = interval, fn = fn, cancelled = false }
+	function ticker:Cancel()
+		self.cancelled = true
+	end
+	return ticker
+end
+
+C_ChatInfo = {
+	RegisterAddonMessagePrefix = function() return true end,
+	SendAddonMessage = function() return 0 end,
+}
+C_EncodingUtil = {
+	CompressString = function(text) return text end,
+	DecompressString = function(text) return text end,
+	EncodeBase64 = function(text) return text end,
+	DecodeBase64 = function(text) return text end,
+}
+function IsInGuild() return true end
+function IsInGroup() return true end
+function IsInRaid() return false end
 
 Settings = {
 	RegisterCanvasLayoutCategory = function(panel, name)
@@ -142,6 +164,7 @@ local function loadAddon(path)
 end
 
 loadAddon("Core.lua")
+loadAddon("Sync.lua")
 loadAddon("UI.lua")
 loadAddon("Minimap.lua")
 loadAddon("Options.lua")
@@ -226,3 +249,51 @@ NS.UI:OpenEntryDialog("kos", "Tester Two", false, nil)
 NS.UI:RemoveFromDialog()
 print("removed via dialog", NS:IsKOS("Tester Two"))
 print("OK2")
+
+print("=== SYNC ===")
+local B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+local function b36(value)
+	value = math.floor(tonumber(value) or 0)
+	if value <= 0 then return "0" end
+	local out = {}
+	while value > 0 do
+		local digit = value % 36
+		out[#out + 1] = B36:sub(digit + 1, digit + 1)
+		value = math.floor(value / 36)
+	end
+	return table.concat(out):reverse()
+end
+
+local prefix = NS.PREFIXES[1]
+local t = b36(1700000000)
+NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s"):format(t), "GUILD", "Peer One")
+local remote = NS:KOSEntry("Remote Person")
+assert(remote, "remote record not created")
+assert(remote.reasons.ganker, "remote reason missing")
+assert(remote.addedBy == "Peer One", "remote addedBy missing")
+print("remote", remote.addedBy, remote.reasons.ganker)
+
+NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=2|t=%s|d=1"):format(b36(1700000001)), "GUILD", "Peer One")
+assert(remote.deleted, "tombstone not applied")
+print("tombstone", remote.deleted, "isKOS", NS:IsKOS("Remote Person"))
+
+local status = NS.Sync:Status()
+print("status", status.text)
+assert(NS.db.sync.channel == nil, "channel should not be set")
+assert(status.mode == "guild")
+
+local realGuild = GetGuildInfo
+GetGuildInfo = function() return "Other Guild" end
+assert(NS.Sync:Status().paused, "guild pin should pause")
+print("paused outside pin")
+GetGuildInfo = realGuild
+
+NS:SaveKOS("Local Person", nil, { ganker = true }, "note")
+assert(#NS.Sync.outbox + #NS.Sync.bulk > 0, "local change not queued")
+print("queued local change", #NS.Sync.outbox + #NS.Sync.bulk)
+
+NS.Sync:SetPeers("Peer One, Peer Two")
+assert(NS.Sync:PeerCount() == 2, "peer parsing")
+print("peers", NS.Sync:PeersText())
+
+print("OK3")

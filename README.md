@@ -3,8 +3,8 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.1.0` is the list UI, minimap button and options. Automatic
-> detection and live sync are the next milestones.
+> Status: `0.2.0` adds live sync. Guild-pinned by default, no channel.
+> Automatic detection and recent encounters are the next milestone.
 
 ## Install
 
@@ -48,6 +48,11 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 - **Kill on Sight**: add a name, use your current target, pick reasons with the
   toggle chips, save. Click a row to edit; right-click or × to remove.
 - **Guilds**: add a guild by name or from your target's guild.
+- **Sync**: on/off, sync guild (default Warsong Legacy), mode (guild /
+  party-raid / named peers), peer names, status and “Sync now”.
+  Guild broadcast goes to every guild member running Warsong Watch; it pauses
+  when you are not in the sync guild. There is no channel and no default
+  channel name.
 - Notes are private and never leave your client.
 
 ## Roadmap

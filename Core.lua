@@ -10,7 +10,6 @@ _G.WarsongWatch = NS
 NS.ADDON = ADDON
 NS.VERSION = "0.1.0"
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
-NS.DEFAULT_CHANNEL = "WSWSYNC"
 NS.PROTOCOL = 1
 
 NS.Reasons = {
@@ -44,11 +43,13 @@ local DEFAULTS = {
 	guilds = {},
 	seen = {},
 	sync = {
-		enabled = false,
-		mode = "peers",        -- peers | group | guild
-		channel = "WSWSYNC",
+		enabled = true,
+		mode = "guild",         -- guild | group | peers
+		guild = "Warsong Legacy",
 		peers = {},
 		lastSync = 0,
+		seq = 0,
+		version = 2,
 	},
 	options = {
 		minimap = true,
@@ -75,8 +76,36 @@ function NS:InitDB()
 	if type(WarsongWatchDB) ~= "table" then
 		WarsongWatchDB = {}
 	end
+	local previousSync = type(WarsongWatchDB.sync) == "table"
+		and tonumber(WarsongWatchDB.sync.version) or 1
 	fillDefaults(WarsongWatchDB, DEFAULTS)
 	NS.db = WarsongWatchDB
+	if previousSync < 2 then
+		NS.db.sync.enabled = true
+		NS.db.sync.mode = "guild"
+		NS.db.sync.guild = "Warsong Legacy"
+		NS.db.sync.channel = nil
+		NS.db.sync.version = 2
+	end
+end
+
+function NS:NextSeq()
+	local nextSeq = (NS.db.sync.seq or 0) + 1
+	NS.db.sync.seq = nextSeq
+	return nextSeq
+end
+
+function NS:LocalChange(kind, key)
+	local entry = kind == "P" and NS:KOSEntry(key) or NS:GuildEntry(key)
+	if not entry then
+		return
+	end
+	entry.author = NS:PlayerFullName() or "?"
+	entry.seq = NS:NextSeq()
+	entry.changed = NS:Now()
+	if NS.Sync then
+		NS.Sync:QueueRecord(kind, key)
+	end
 end
 
 function NS:Now()
@@ -209,7 +238,7 @@ function NS:RemoveKOS(name)
 		return false
 	end
 	entry.deleted = true
-	entry.changed = NS:Now()
+	NS:LocalChange("P", name)
 	NS:NotifyChange()
 	return true
 end
@@ -220,7 +249,6 @@ function NS:SetKOSNote(name, note)
 		return
 	end
 	entry.note = note ~= "" and note or nil
-	entry.changed = NS:Now()
 	NS:NotifyChange()
 end
 
@@ -238,7 +266,7 @@ function NS:SaveKOS(name, guild, reasons, note, classFile)
 	end
 	entry.note = (note and note ~= "") and note or nil
 	entry.guild = (guild and guild ~= "") and guild or nil
-	entry.changed = NS:Now()
+	NS:LocalChange("P", name)
 	NS:NotifyChange()
 	return entry
 end
@@ -287,8 +315,9 @@ function NS:RemoveGuild(name)
 	if not entry or entry.deleted then
 		return false
 	end
+	local key = NS:GuildKey(name)
 	entry.deleted = true
-	entry.changed = NS:Now()
+	NS:LocalChange("G", key)
 	NS:NotifyChange()
 	return true
 end
@@ -304,7 +333,7 @@ function NS:SaveGuild(name, reasons)
 			entry.reasons[key] = true
 		end
 	end
-	entry.changed = NS:Now()
+	NS:LocalChange("G", NS:GuildKey(name))
 	NS:NotifyChange()
 	return entry
 end
@@ -427,9 +456,6 @@ function NS:NotifyChange()
 	if NS.UI then
 		NS.UI:Refresh()
 	end
-	if NS.Sync then
-		NS.Sync:MarkDirty()
-	end
 end
 
 function NS:Toggle()
@@ -451,6 +477,9 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(_, event, addon)
 	if event == "ADDON_LOADED" and addon == ADDON then
 		NS:InitDB()
+		if NS.Sync then
+			NS.Sync:Initialize()
+		end
 		if NS.UI then
 			NS.UI:Initialize()
 		end
