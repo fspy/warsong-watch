@@ -447,6 +447,17 @@ function Sync:SendHello(force)
 	end
 end
 
+-- The return leg of a HELLO: the responder tells the requester how far it has
+-- synced, and the requester sends its own records back. Without this a login
+-- only pulls the other side's list.
+function Sync:SendState(target)
+	local since = NS.db.sync.lastSync or 0
+	if since > 0 then
+		since = math.max(0, since - HELLO_OVERLAP)
+	end
+	self:Enqueue("WHISPER", target, ("W1|S|%s"):format(to36(since)), 1)
+end
+
 -- HELLO / DIFF ----------------------------------------------------------------
 
 function Sync:SendDiff(target, since)
@@ -555,6 +566,7 @@ function Sync:HandleHello(sender, since)
 		return
 	end
 	self.helloReplyAt[sender] = now
+	self:SendState(sender)
 	C_Timer.After(0.5 + math.random() * 1.5, function()
 		self:SendDiff(sender, since or 0)
 	end)
@@ -653,6 +665,14 @@ function Sync:ProcessMessage(message, sender)
 		local _, since = rest:match("^([^|]*)|(.*)$")
 		local value = from36(since) or 0
 		self:HandleHello(sender, value)
+		return
+	end
+
+	if operation == "S" then
+		local since = from36((rest:match("^([^|]+)") or "")) or 0
+		C_Timer.After(0.5 + math.random() * 1.5, function()
+			self:SendDiff(sender, since)
+		end)
 		return
 	end
 
@@ -818,6 +838,23 @@ function Sync:FlushDirty()
 	end
 end
 
+function Sync:UpgradeRecords()
+	local myName = NS:PlayerFullName() or "?"
+	local function upgrade(entry)
+		if not entry.changed or not entry.author or not entry.seq then
+			entry.author = entry.author or entry.addedBy or myName
+			entry.changed = entry.changed or NS:Now()
+			entry.seq = entry.seq or NS:NextSeq()
+		end
+	end
+	for _, entry in pairs(NS.db.kos) do
+		upgrade(entry)
+	end
+	for _, entry in pairs(NS.db.guilds) do
+		upgrade(entry)
+	end
+end
+
 function Sync:Initialize()
 	if self.initialized then
 		return
@@ -832,6 +869,7 @@ function Sync:Initialize()
 	self.helloReplyAt = {}
 	self.stats = { sent = 0, received = 0, errors = 0, offline = 0 }
 	self.nextWhisperAt = 0
+	self:UpgradeRecords()
 
 	for _, prefix in ipairs(PREFIXES) do
 		pcall(C_ChatInfo.RegisterAddonMessagePrefix, prefix)
