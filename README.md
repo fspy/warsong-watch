@@ -111,7 +111,10 @@ disables per-addon channel changes for GitHub. A stable release can therefore be
 labelled “Beta” if the default channel was switched to Beta to see a prerelease.
 Set the default back to **Stable** and reinstall/refresh the addon; the release
 itself carries `prerelease: false`. For true per-addon channels, publish to
-Wago or CurseForge.
+Wago or CurseForge. If your WoWUp build exposes no installation-wide default
+channel selector either, GitHub prereleases cannot be selected at all: use the
+direct beta zip / local `scripts/serve.sh` URL, or move beta distribution to
+Wago/CurseForge where channels are per addon.
 
 CI runs on every push and pull request:
 
