@@ -90,21 +90,30 @@ CI runs on every push and pull request:
 
 ## Releasing
 
-Releases are tag-driven and the zip is versioned from the TOC:
+Releases are tag-driven; the TOC carries the base version.
 
-1. Bump `## Version:` in `WarsongWatch.toc`.
-2. Commit.
-3. Tag and push:
+**Stable**
 
 ```
 git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The release workflow checks that the tag matches the TOC version, builds
-`WarsongWatch-X.Y.Z-forever.zip` containing `WarsongWatch/`, writes the
-`release.json` flavor metadata WowUp reads, and attaches only those two assets
-to the GitHub release. Nothing is shipped without a matching tag.
+**Beta (testers)**
+
+```
+git tag vX.Y.Z-beta.1
+git push origin vX.Y.Z-beta.1
+```
+
+A tag containing `-` is published as a **prerelease** and is not marked latest.
+In WoWUp, switch the addon channel to **Beta** to see it; stable users stay on
+the last `vX.Y.Z` release.
+
+The workflow checks that the tag's base (`X.Y.Z`) matches `## Version:` in the
+TOC, builds `WarsongWatch-<tag>-forever.zip` containing `WarsongWatch/`, writes
+the matching `release.json`, and attaches only those two assets. The beta zip
+name includes `-beta.N`, so WoWUp sees it as a distinct version.
 
 ## License
 
