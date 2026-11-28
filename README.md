@@ -47,7 +47,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   settings.
 - **Kill on Sight**: add a name, use your current target, pick reasons with the
   toggle chips, save. Class and level are captured from your target (secret
-  values are skipped) and shown in the list, tooltip and synced records. The
+  values are skipped); adding a name by hand, the **Class** dropdown lets you
+  pick it from the client's classes with their class icons ("Unknown" clears
+  it). Both are shown in the list, tooltip and synced records. The
   location where you added them is recorded too — map when available, zone or
   instance name otherwise — shown next to who added them and synced. Click a row to edit; right-click or × to remove.
 - **Encounters**: enemies seen on nameplates/target/focus/mouseover appear here

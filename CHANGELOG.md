@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Class picker in the add/edit dialog: a dropdown of the client's classes with
+  their class icons, so a player added by name can be given a class by hand.
+  The target's class still fills it in when you add your current target;
+  "Unknown" clears it. Class, level and location are all shown under the name.
+
+
 ## 0.3.5
 
 - Fixes the "ADDON_ACTION_FORBIDDEN SetRaidTarget" popup on `/tm` macros.

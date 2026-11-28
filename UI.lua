@@ -167,6 +167,191 @@ local function createReasonGrid(parent, columns, width)
 	return grid
 end
 
+-- Class picker ----------------------------------------------------------------
+-- The class is picked from a menu of the classes this client knows, with the
+-- class icon from the character-create sheet (CLASS_ICON_TCOORDS), so adding a
+-- name by hand no longer leaves it unknown. "Unknown" stays the first entry:
+-- a secret class read is never guessed.
+
+local CLASS_ICON_SHEET = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+local CLASS_ORDER = {
+	"WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE",
+	"WARLOCK", "DRUID", "DEATHKNIGHT", "MONK", "DEMONHUNTER", "EVOKER",
+}
+
+local function classLabel(classFile)
+	local names = LOCALIZED_CLASS_NAMES_MALE
+	return (names and names[classFile]) or classFile
+end
+
+function UI:SetClassIcon(texture, classFile)
+	texture:SetTexCoord(0, 1, 0, 1)
+	local coords = classFile and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classFile]
+	if coords then
+		texture:SetTexture(CLASS_ICON_SHEET)
+		texture:SetTexCoord(unpack(coords))
+	elseif classFile then
+		local r, g, b = NS:ClassColor(classFile)
+		texture:SetColorTexture(r, g, b)
+	else
+		texture:SetColorTexture(0.35, 0.35, 0.38, 1)
+	end
+end
+
+-- The classes this client actually has, in the familiar order.
+function UI:KnownClasses()
+	local known, seen = {}, {}
+	for _, classFile in ipairs(CLASS_ORDER) do
+		if not LOCALIZED_CLASS_NAMES_MALE or LOCALIZED_CLASS_NAMES_MALE[classFile] then
+			known[#known + 1] = classFile
+			seen[classFile] = true
+		end
+	end
+	local extra = {}
+	for classFile in pairs(LOCALIZED_CLASS_NAMES_MALE or {}) do
+		if not seen[classFile] and (not RAID_CLASS_COLORS or RAID_CLASS_COLORS[classFile]) then
+			extra[#extra + 1] = classFile
+		end
+	end
+	table.sort(extra)
+	for _, classFile in ipairs(extra) do
+		known[#known + 1] = classFile
+	end
+	return known
+end
+
+function UI:BuildClassPicker()
+	if self.classPicker then
+		return self.classPicker
+	end
+	local picker = CreateFrame("Frame", nil, self.dialog, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	picker:SetWidth(210)
+	picker:SetFrameStrata("FULLSCREEN_DIALOG")
+	picker:SetClampedToScreen(true)
+	makeBackdrop(picker)
+	picker:Hide()
+	picker.rows = {}
+
+	local choices = { false }
+	for _, classFile in ipairs(self:KnownClasses()) do
+		choices[#choices + 1] = classFile
+	end
+	for index, classFile in ipairs(choices) do
+		local row = CreateFrame("Button", nil, picker)
+		row:SetHeight(22)
+		row:SetPoint("TOPLEFT", 6, -6 - (index - 1) * 22)
+		row:SetPoint("TOPRIGHT", -6, -6 - (index - 1) * 22)
+		row.classFile = classFile or nil
+
+		row.bg = row:CreateTexture(nil, "BACKGROUND")
+		row.bg:SetAllPoints()
+		row.bg:SetColorTexture(1, 1, 1, 0)
+
+		row.icon = row:CreateTexture(nil, "ARTWORK")
+		row.icon:SetSize(18, 18)
+		row.icon:SetPoint("LEFT", 4, 0)
+		self:SetClassIcon(row.icon, classFile)
+
+		row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+		row.text:SetPoint("RIGHT", -22, 0)
+		row.text:SetJustifyH("LEFT")
+		row.text:SetText(classFile and classLabel(classFile) or "Unknown")
+		if classFile then
+			row.text:SetTextColor(NS:ClassColor(classFile))
+		else
+			row.text:SetTextColor(0.65, 0.65, 0.65)
+		end
+
+		row.check = row:CreateTexture(nil, "OVERLAY")
+		row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+		row.check:SetSize(14, 14)
+		row.check:SetPoint("RIGHT", -6, 0)
+		row.check:Hide()
+
+		row:SetScript("OnEnter", function(self)
+			self.bg:SetColorTexture(1, 1, 1, 0.08)
+		end)
+		row:SetScript("OnLeave", function(self)
+			self.bg:SetColorTexture(1, 1, 1, 0)
+		end)
+		row:SetScript("OnClick", function(self)
+			UI:SetDialogClass(self.classFile)
+			picker:Hide()
+		end)
+
+		picker.rows[index] = row
+	end
+	picker:SetHeight(#choices * 22 + 12)
+	self.classPicker = picker
+	return picker
+end
+
+function UI:RefreshClassButton()
+	local dialog = self.dialog
+	if not dialog or not dialog.classButton then
+		return
+	end
+	local classFile = dialog.classFile
+	self:SetClassIcon(dialog.classIcon, classFile)
+	if classFile then
+		local r, g, b = NS:ClassColor(classFile)
+		dialog.classText:SetText(classLabel(classFile))
+		dialog.classText:SetTextColor(r, g, b)
+	else
+		dialog.classText:SetText("Unknown")
+		dialog.classText:SetTextColor(0.65, 0.65, 0.65)
+	end
+end
+
+function UI:RefreshEntryInfo()
+	local dialog = self.dialog
+	if not dialog or dialog.kind == "guild" then
+		return
+	end
+	local parts = {}
+	if dialog.level then
+		parts[#parts + 1] = "Level " .. dialog.level
+	end
+	if dialog.classFile then
+		parts[#parts + 1] = classLabel(dialog.classFile)
+	end
+	local where = dialog.entry and NS:LocationName(dialog.entry)
+	if where then
+		parts[#parts + 1] = where
+	end
+	dialog.info:SetText(#parts > 0 and table.concat(parts, " · ") or "Class / level unknown")
+end
+
+function UI:SetDialogClass(classFile)
+	local dialog = self.dialog
+	if not dialog then
+		return
+	end
+	dialog.classFile = classFile
+	self:RefreshClassButton()
+	self:RefreshEntryInfo()
+end
+
+function UI:ToggleClassPicker()
+	local dialog = self.dialog
+	if not dialog then
+		return
+	end
+	local picker = self:BuildClassPicker()
+	if picker:IsShown() then
+		picker:Hide()
+		return
+	end
+	picker:ClearAllPoints()
+	picker:SetPoint("TOPLEFT", dialog.classButton, "BOTTOMLEFT", 0, -4)
+	for _, row in ipairs(picker.rows) do
+		row.check:SetShown(row.classFile == dialog.classFile)
+	end
+	picker:Show()
+	picker:Raise()
+end
+
 -- Main frame ------------------------------------------------------------------
 
 function UI:Initialize()
@@ -867,7 +1052,7 @@ function UI:BuildEntryDialog()
 	end
 
 	local dialog = CreateFrame("Frame", "WarsongWatchEntryDialog", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	dialog:SetSize(480, 520)
+	dialog:SetSize(480, 590)
 	dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 	dialog:SetFrameStrata("FULLSCREEN_DIALOG")
 	dialog:SetClampedToScreen(true)
@@ -910,24 +1095,45 @@ function UI:BuildEntryDialog()
 	dialog.guildBox = editBox(dialog, 320, "Guild (optional)")
 	dialog.guildBox:SetPoint("TOPLEFT", 20, -122)
 
+	dialog.classLabel = label(dialog, "Class", "GameFontNormal", C_GREY)
+	dialog.classLabel:SetPoint("TOPLEFT", 20, -156)
+
+	dialog.classButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+	dialog.classButton:SetSize(200, 24)
+	dialog.classButton:SetPoint("TOPLEFT", 20, -176)
+	dialog.classIcon = dialog.classButton:CreateTexture(nil, "ARTWORK")
+	dialog.classIcon:SetSize(18, 18)
+	dialog.classIcon:SetPoint("LEFT", 10, 0)
+	dialog.classText = dialog.classButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	dialog.classText:SetPoint("LEFT", dialog.classIcon, "RIGHT", 8, 0)
+	dialog.classText:SetPoint("RIGHT", -22, 0)
+	dialog.classText:SetJustifyH("LEFT")
+	local classArrow = dialog.classButton:CreateTexture(nil, "OVERLAY")
+	classArrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+	classArrow:SetSize(16, 16)
+	classArrow:SetPoint("RIGHT", -6, 0)
+	dialog.classButton:SetScript("OnClick", function()
+		UI:ToggleClassPicker()
+	end)
+
 	dialog.reasonsLabel = label(dialog, "Reasons", "GameFontNormal", C_GREY)
-	dialog.reasonsLabel:SetPoint("TOPLEFT", 20, -156)
+	dialog.reasonsLabel:SetPoint("TOPLEFT", 20, -212)
 
 	local anchor = CreateFrame("Frame", nil, dialog)
-	anchor:SetPoint("TOPLEFT", 20, -178)
+	anchor:SetPoint("TOPLEFT", 20, -234)
 	anchor:SetSize(1, 1)
 	dialog.grid = createReasonGrid(anchor, 2, 205)
 
 	dialog.clearButton = button(dialog, "Clear reasons", 120, 22, function()
 		dialog.grid:Clear()
 	end)
-	dialog.clearButton:SetPoint("TOPLEFT", 20, -392)
+	dialog.clearButton:SetPoint("TOPLEFT", 20, -448)
 
 	dialog.noteLabel = label(dialog, "Private note", "GameFontNormal", C_GREY)
-	dialog.noteLabel:SetPoint("TOPLEFT", 20, -422)
+	dialog.noteLabel:SetPoint("TOPLEFT", 20, -478)
 
 	dialog.noteBox = editBox(dialog, 420, "Only you see this")
-	dialog.noteBox:SetPoint("TOPLEFT", 20, -440)
+	dialog.noteBox:SetPoint("TOPLEFT", 20, -496)
 
 	dialog.save = button(dialog, "Save", 100, 24, function()
 		UI:SaveEntryDialog()
@@ -985,6 +1191,10 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
 	dialog.classFile = classFile
 	dialog.level = level
 	dialog.isNew = isNew
+	dialog.entry = entry
+	if self.classPicker then
+		self.classPicker:Hide()
+	end
 
 	if isGuild then
 		dialog.title:SetText(isNew and "Watch a guild" or "Edit guild")
@@ -1008,6 +1218,8 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
 	dialog.guildBox:SetShown(not isGuild)
 	dialog.noteLabel:SetShown(not isGuild)
 	dialog.noteBox:SetShown(not isGuild)
+	dialog.classLabel:SetShown(not isGuild)
+	dialog.classButton:SetShown(not isGuild)
 
 	if isGuild then
 		dialog.guildBox:SetText("")
@@ -1016,20 +1228,8 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
 	else
 		dialog.guildBox:SetText(entry and entry.guild or (isNew and guild) or "")
 		dialog.noteBox:SetText(entry and entry.note or "")
-		local className = classFile
-			and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classFile] or classFile)
-		local parts = {}
-		if level then
-			parts[#parts + 1] = "Level " .. level
-		end
-		if className then
-			parts[#parts + 1] = className
-		end
-		local where = entry and NS:LocationName(entry)
-		if where then
-			parts[#parts + 1] = where
-		end
-		dialog.info:SetText(#parts > 0 and table.concat(parts, " · ") or "Class / level unknown")
+		self:RefreshClassButton()
+		self:RefreshEntryInfo()
 	end
 
 	dialog.grid:Set(entry and entry.reasons or {})
@@ -1062,6 +1262,11 @@ function UI:SaveEntryDialog()
 		if not entry then
 			self:Status(err or "Could not save that name.", true)
 			return
+		end
+		-- Picking "Unknown" in the class menu clears a class we had before.
+		if not dialog.classFile and entry.class then
+			entry.class = nil
+			NS:LocalChange("P", name)
 		end
 		if dialog.isNew then
 			self.pages.kos.nameBox:SetText("")
