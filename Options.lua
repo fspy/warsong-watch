@@ -65,7 +65,7 @@ function Options:Initialize()
 
 	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	note:SetPoint("TOPLEFT", 16, -204)
-	note:SetText("/ww opens the window, /ww settings opens this panel. The minimap button does both.")
+	note:SetText("/ww toggles the window, like the Open Warsong Watch button. /ww settings opens this panel.")
 	note:SetTextColor(0.6, 0.6, 0.6)
 
 	local version = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")

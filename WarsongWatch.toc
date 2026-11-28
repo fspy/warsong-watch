@@ -2,7 +2,7 @@
 ## Title: Warsong Watch
 ## Notes: Kill-on-sight list, guild watch and encounter tracking for Warsong Legacy, with live sync between members.
 ## Author: Warsong Legacy
-## Version: 0.3.1
+## Version: 0.3.2
 ## SavedVariables: WarsongWatchDB
 ## IconTexture: Interface\Icons\INV_Misc_Horn_02
 ## X-License: MIT

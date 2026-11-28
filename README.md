@@ -42,7 +42,7 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 
 ## Using it
 
-- Click the **horn** on the minimap. `/ww` opens the window, `/ww settings` opens settings.
+- Click the **horn** on the minimap. `/ww` toggles the window (same as Open Warsong Watch); `/ww settings` opens settings.
 - Right-click the horn, or use Game Menu → Options → AddOns → Warsong Watch for
   settings.
 - **Kill on Sight**: add a name, use your current target, pick reasons with the

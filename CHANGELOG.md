@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- `/ww` now toggles the main window, exactly like the "Open Warsong Watch"
+  button in options. `/ww show` opens it, `/ww settings` opens options.
+
+
 ## 0.3.1
 
 - `/ww` opens the main window; `/ww settings` (or `/ww options`) opens the
