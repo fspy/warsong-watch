@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3
+
+- Diagnostics for the client's "blocked from an action only available to the
+  Blizzard UI" popup: the addon now records every ADDON_ACTION_BLOCKED /
+  ADDON_ACTION_FORBIDDEN / MACRO_ACTION_* the client fires, prints the first
+  occurrence of each, and `/ww debug` lists them with the macro / TargetUnit
+  that ran just before, plus detection state and active client restrictions.
+
+
 ## 0.3.2
 
 - `/ww` now toggles the main window, exactly like the "Open Warsong Watch"

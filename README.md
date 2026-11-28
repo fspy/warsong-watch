@@ -60,6 +60,18 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   when you are not in the sync guild. There is no channel and no default
   channel name.
 - Notes are private and never leave your client.
+- `/ww debug` prints client diagnostics: active addon restrictions, detection
+  state, and any action the client refused for this addon.
+
+## “Blocked from an action only available to the Blizzard UI”
+
+The client fires that popup (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN)
+when code running as an addon calls a protected function. The addon records
+every one of those events, prints the first occurrence, and `/ww debug` lists
+them with the macro text and `TargetUnit` call that ran just before, so a
+report says which protected function was refused. For the full chain, run
+`/console taintLog 2`, reproduce, and read
+`World of Warcraft/_forever_/Logs/taint.log`.
 
 ## Roadmap
 

@@ -374,11 +374,23 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.3.2", "version mismatch")
+assert(NS.VERSION == "0.3.3", "version mismatch")
 NS.UI.frame:Hide()
 SlashCmdList["WARSONGWATCH"]("")
 assert(NS.UI.frame:IsShown(), "/ww did not open the window")
 SlashCmdList["WARSONGWATCH"]("")
 assert(not NS.UI.frame:IsShown(), "/ww did not toggle the window")
 SlashCmdList["WARSONGWATCH"]("settings")
+SlashCmdList["WARSONGWATCH"]("debug")
+
+local watcher
+for _, frame in ipairs(frames) do
+	if frame.events and frame.events["ADDON_ACTION_BLOCKED"] then
+		watcher = frame
+	end
+end
+assert(watcher and watcher.scripts.OnEvent, "no blocked-action watcher")
+watcher.scripts.OnEvent(watcher, "ADDON_ACTION_BLOCKED", "WarsongWatch", "TargetUnit()")
+assert(#NS.Blocked == 1 and NS.Blocked[1].func == "TargetUnit()", "blocked action not recorded")
+print("blocked recorded", NS.Blocked[1].event, NS.Blocked[1].addon, NS.Blocked[1].func)
 print("OK6")

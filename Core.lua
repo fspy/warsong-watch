@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.3.2"
+	return "0.3.3"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -66,6 +66,9 @@ local DEFAULTS = {
 		minimapAngle = 200,
 		sound = true,
 		popup = true,
+	},
+	diagnostics = {
+		blocked = {},
 	},
 }
 
@@ -557,6 +560,150 @@ function NS:TimeAgo(stamp)
 	return date("%Y-%m-%d", stamp)
 end
 
+-- Client diagnostics ----------------------------------------------------------
+-- Forever refuses some protected actions and reports them as
+-- ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN ("<addon> has been blocked from
+-- an action only available to the Blizzard UI"). Keep what the client refused,
+-- print the first occurrence of each, and show everything with /ww debug.
+-- The macro and targeting trace says what ran just before a refusal.
+
+NS.Blocked = {}
+NS.Trace = {}
+
+local function recordBlocked(event, addon, func)
+	addon = tostring(addon or "?")
+	func = tostring(func or "?")
+	local now = time()
+	local list = NS.Blocked
+	local entry
+	for index = #list, 1, -1 do
+		local item = list[index]
+		if item.event == event and item.addon == addon and item.func == func then
+			entry = item
+			break
+		end
+	end
+	local isNew = entry == nil
+	if not entry then
+		entry = { event = event, addon = addon, func = func, first = now, count = 0 }
+		list[#list + 1] = entry
+		while #list > 8 do
+			table.remove(list, 1)
+		end
+	end
+	entry.when = now
+	entry.count = (entry.count or 0) + 1
+
+	if NS.db then
+		NS.db.diagnostics = NS.db.diagnostics or {}
+		local saved = NS.db.diagnostics.blocked
+		if type(saved) ~= "table" then
+			saved = {}
+			NS.db.diagnostics.blocked = saved
+		end
+		local match
+		for _, item in ipairs(saved) do
+			if item.event == event and item.addon == addon and item.func == func then
+				match = item
+				break
+			end
+		end
+		if not match then
+			match = { event = event, addon = addon, func = func, first = now }
+			saved[#saved + 1] = match
+			while #saved > 8 do
+				table.remove(saved, 1)
+			end
+		end
+		match.last = now
+		match.count = (match.count or 0) + 1
+		match.version = NS.VERSION
+	end
+
+	return entry, isNew
+end
+
+local blockWatcher = CreateFrame("Frame")
+for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "MACRO_ACTION_FORBIDDEN" }) do
+	pcall(blockWatcher.RegisterEvent, blockWatcher, event)
+end
+blockWatcher:SetScript("OnEvent", function(_, event, first, second)
+	local addon, func = first, second
+	if event:find("^MACRO") then
+		addon, func = "macro", first
+	end
+	local entry, isNew = recordBlocked(event, addon, func)
+	if isNew then
+		DEFAULT_CHAT_FRAME:AddMessage(("|cffff4444[Warsong Watch]|r the client refused %s (%s, %s). /ww debug has the details."):format(entry.func, entry.addon, entry.event))
+	end
+end)
+
+-- What the client actually ran: the macro text, then the targeting call.
+if C_Macro and C_Macro.RunMacroText then
+	pcall(hooksecurefunc, C_Macro, "RunMacroText", function(text)
+		table.insert(NS.Trace, 1, { what = "macro " .. tostring(text):gsub("\n", " ; "), when = time() })
+		NS.Trace[6] = nil
+	end)
+end
+if TargetUnit then
+	pcall(hooksecurefunc, "TargetUnit", function(name, exact)
+		table.insert(NS.Trace, 1, { what = ("TargetUnit(%s, %s)"):format(tostring(name), tostring(exact)), when = time() })
+		NS.Trace[6] = nil
+	end)
+end
+
+local function activeRestrictions()
+	local labels = {}
+	if C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive and Enum and Enum.AddOnRestrictionType then
+		for label, value in pairs(Enum.AddOnRestrictionType) do
+			local ok, active = pcall(C_RestrictedActions.IsAddOnRestrictionActive, value)
+			if ok and active then
+				labels[#labels + 1] = tostring(label)
+			end
+		end
+		table.sort(labels)
+	end
+	return #labels > 0 and table.concat(labels, ", ") or "none"
+end
+
+function NS:PrintDebug()
+	local function out(text)
+		DEFAULT_CHAT_FRAME:AddMessage("|cff00d4ff[WW debug]|r " .. tostring(text))
+	end
+	out(("v%s  ·  client restrictions: %s"):format(tostring(NS.VERSION), activeRestrictions()))
+
+	local detect = NS.Detect
+	if detect then
+		local plates = 0
+		for _ in pairs(detect.plates or {}) do
+			plates = plates + 1
+		end
+		out(("detect: %d unit reads, %d nameplates tracked, last %s %s"):format(
+			detect.scans or 0, plates,
+			tostring(detect.lastUnit or "nothing"),
+			detect.lastScanAt and ("%ds ago"):format(math.max(0, time() - detect.lastScanAt)) or "never"))
+	end
+
+	if #NS.Blocked == 0 then
+		out("blocked by the client: nothing this session")
+	else
+		for index = #NS.Blocked, 1, -1 do
+			local entry = NS.Blocked[index]
+			out(("blocked: %s %s (%s) %ds ago x%d"):format(entry.event, entry.func, entry.addon,
+				math.max(0, time() - (entry.when or 0)), entry.count or 1))
+		end
+	end
+
+	if #NS.Trace == 0 then
+		out("macro/target trace: nothing since login")
+	else
+		for index = #NS.Trace, 1, -1 do
+			local entry = NS.Trace[index]
+			out(("ran %ds ago: %s"):format(math.max(0, time() - (entry.when or 0)), entry.what))
+		end
+	end
+end
+
 -- Change notification --------------------------------------------------------
 
 function NS:NotifyChange()
@@ -591,8 +738,10 @@ SlashCmdList["WARSONGWATCH"] = function(message)
 		end
 	elseif message == "options" or message == "settings" then
 		NS:OpenOptions()
+	elseif message == "debug" or message == "diag" then
+		NS:PrintDebug()
 	else
-		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww toggles the window (same as Open Warsong Watch), /ww settings opens settings."):format(NS.VERSION))
+		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww toggles the window (same as Open Warsong Watch), /ww settings opens settings, /ww debug shows client diagnostics."):format(NS.VERSION))
 	end
 end
 

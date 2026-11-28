@@ -143,6 +143,9 @@ function Detect:ScanUnit(unit)
 	if type(unit) ~= "string" then
 		return
 	end
+	self.scans = (self.scans or 0) + 1
+	self.lastUnit = unit
+	self.lastScanAt = time()
 	local ok, exists = pcall(UnitExists, unit)
 	if not ok or not readable(exists) then
 		return
