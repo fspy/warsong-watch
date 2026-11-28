@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.4.0"
+	return "0.4.1"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -213,6 +213,32 @@ function NS:IsKOS(name)
 	return entry ~= nil and not entry.deleted
 end
 
+-- Removal rule ----------------------------------------------------------------
+-- Only the player who added a record may remove it: KOS entries and watched
+-- guilds are personal calls. A synced tombstone from anyone else is ignored
+-- (Sync:Apply), and records from builds without an adder stay removable so a
+-- list cannot get stuck.
+
+function NS:CanRemove(entry)
+	if not entry then
+		return false, nil
+	end
+	local adder = entry.addedBy
+	if type(adder) ~= "string" or adder == "" or adder == "?" then
+		return true, nil
+	end
+	local me = NS:PlayerFullName()
+	if me and adder:lower() == me:lower() then
+		return true, adder
+	end
+	return false, adder
+end
+
+function NS:RemoveDenied(entry)
+	local _, adder = self:CanRemove(entry)
+	return ("Only %s, who added this, can remove it."):format(adder or "the player who added it")
+end
+
 function NS:AddKOS(name, reasonKey, note, classFile, guild, level)
 	name = NS:NormalizeName(name)
 	if not name then
@@ -264,6 +290,9 @@ function NS:RemoveKOS(name)
 	local entry = NS:KOSEntry(name)
 	if not entry or entry.deleted then
 		return false
+	end
+	if not NS:CanRemove(entry) then
+		return false, NS:RemoveDenied(entry)
 	end
 	entry.deleted = true
 	NS:LocalChange("P", name)
@@ -348,6 +377,9 @@ function NS:RemoveGuild(name)
 	local entry = NS:GuildEntry(name)
 	if not entry or entry.deleted then
 		return false
+	end
+	if not NS:CanRemove(entry) then
+		return false, NS:RemoveDenied(entry)
 	end
 	local key = NS:GuildKey(name)
 	entry.deleted = true

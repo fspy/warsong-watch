@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+- Only the player who added a record can remove it. The row's × and
+  right-click remove, and the dialog's Remove button, are hidden for everyone
+  else, and an attempt says who added it. Synced tombstones are checked the
+  same way: a delete from anyone but the adder is dropped, so a guildmate's
+  list entry cannot be removed remotely either. Records from older builds with
+  no recorded adder stay removable so nothing gets stuck.
+
+
 ## 0.4.0
 
 - Class picker in the add/edit dialog: a dropdown of the client's classes with

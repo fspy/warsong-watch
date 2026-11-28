@@ -353,7 +353,7 @@ function Sync:BuildRecord(kind, key)
 		"t=" .. to36(entry.changed or NS:Now()),
 		"a=" .. to36(entry.addedAt or entry.changed or NS:Now()),
 	}
-	if entry.addedBy and entry.addedBy ~= author then
+	if entry.addedBy then
 		fields[#fields + 1] = "b=" .. escape(entry.addedBy)
 	end
 	if entry.deleted then
@@ -621,13 +621,29 @@ function Sync:Apply(kind, author, text)
 	if kind == "P" then
 		key = record.name
 		entry = NS.db.kos[key]
+	else
+		key = record.name:lower()
+		entry = NS.db.guilds[key]
+	end
+
+	-- Only the player who added a record may remove it. The sender is the one
+	-- deleting, so its name has to be the record's adder; a tombstone from
+	-- anyone else is dropped instead of hiding a guildmate's entry.
+	if record.deleted then
+		local adder = record.addedBy or (entry and entry.addedBy)
+		if type(adder) == "string" and adder ~= "" and adder ~= "?"
+			and adder:lower() ~= author:lower() then
+			self.stats.denied = (self.stats.denied or 0) + 1
+			return false
+		end
+	end
+
+	if kind == "P" then
 		if not entry then
 			entry = {}
 			NS.db.kos[key] = entry
 		end
 	else
-		key = record.name:lower()
-		entry = NS.db.guilds[key]
 		if not entry then
 			entry = { name = record.name }
 			NS.db.guilds[key] = entry

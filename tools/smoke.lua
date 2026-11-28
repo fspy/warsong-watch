@@ -331,6 +331,24 @@ assert(NS:MapName(remote.map) == "Tanaris", "map name")
 assert(remote.addedAt == 1699999000, "remote addedAt missing")
 print("remote", remote.addedBy, remote.reasons.ganker, remote.class, remote.level, NS:MapName(remote.map), NS:TimeAgo(remote.addedAt))
 
+print("=== REMOVAL RULE ===")
+-- Only the adder may remove: locally ...
+local deniedOK, deniedErr = NS:RemoveKOS("Remote Person")
+assert(not deniedOK and deniedErr and deniedErr:find("Peer One"), "non-adder removed a record")
+print("denied", deniedErr)
+assert(NS:IsKOS("Remote Person"), "record disappeared")
+-- ... and on the receiving side (a tombstone from someone who did not add it).
+NS.Sync:Receive(prefix, ("W1|R|P|Peer Two|n=Remote Person|r=0001|s=3|t=%s|b=Peer One|d=1"):format(b36(1700000002)), "GUILD", "Peer Two")
+assert(not remote.deleted, "tombstone from a non-adder was applied")
+print("peer-two tombstone ignored")
+-- The dialog does not offer Remove to anyone but the adder.
+NS.UI:OpenEntryDialog("kos", "Remote Person", false)
+assert(not NS.UI.dialog.remove:IsShown(), "remove button shown to a non-adder")
+NS:AddKOS("Own Person", "ganker")
+NS.UI:OpenEntryDialog("kos", "Own Person", false)
+assert(NS.UI.dialog.remove:IsShown(), "remove button hidden from the adder")
+assert(NS:RemoveKOS("Own Person") == true, "adder could not remove their own record")
+
 NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=2|t=%s|d=1"):format(b36(1700000001)), "GUILD", "Peer One")
 assert(remote.deleted, "tombstone not applied")
 print("tombstone", remote.deleted, "isKOS", NS:IsKOS("Remote Person"))
@@ -398,7 +416,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.4.0", "version mismatch")
+assert(NS.VERSION == "0.4.1", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()

@@ -795,15 +795,21 @@ function UI:RefreshKOS()
 		if where then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. where, color = { 0.7, 0.7, 0.7 } }
 		end
-		row.tooltipLines[#row.tooltipLines + 1] = { text = "Click to edit  ·  Right-click to remove", color = { 0.6, 0.6, 0.6 } }
+		local canRemove = NS:CanRemove(entry)
+		row.remove:SetShown(canRemove)
+		row.tooltipLines[#row.tooltipLines + 1] = {
+			text = canRemove and "Click to edit  ·  Right-click to remove"
+				or ("Click to edit  ·  only %s can remove"):format(entry.addedBy or "its adder"),
+			color = { 0.6, 0.6, 0.6 },
+		}
 
 		local name = item.name
 		row.remove:SetScript("OnClick", function()
-			NS:RemoveKOS(name)
+			UI:RemoveKOS(name)
 		end)
 		row:SetScript("OnClick", function(_, mouseButton)
 			if mouseButton == "RightButton" then
-				NS:RemoveKOS(name)
+				UI:RemoveKOS(name)
 			else
 				UI:OpenEntryDialog("kos", name, false)
 			end
@@ -956,13 +962,19 @@ function UI:RefreshGuilds()
 		end
 
 		local guildName = entry.name or item.key
-		row.tooltipLines[#row.tooltipLines + 1] = { text = "Click to edit  ·  Right-click to remove", color = { 0.6, 0.6, 0.6 } }
+		local canRemove = NS:CanRemove(entry)
+		row.remove:SetShown(canRemove)
+		row.tooltipLines[#row.tooltipLines + 1] = {
+			text = canRemove and "Click to edit  ·  Right-click to remove"
+				or ("Click to edit  ·  only %s can remove"):format(entry.addedBy or "its adder"),
+			color = { 0.6, 0.6, 0.6 },
+		}
 		row.remove:SetScript("OnClick", function()
-			NS:RemoveGuild(guildName)
+			UI:RemoveGuild(guildName)
 		end)
 		row:SetScript("OnClick", function(_, mouseButton)
 			if mouseButton == "RightButton" then
-				NS:RemoveGuild(guildName)
+				UI:RemoveGuild(guildName)
 			else
 				UI:OpenEntryDialog("guild", guildName, false)
 			end
@@ -1233,7 +1245,7 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
 	end
 
 	dialog.grid:Set(entry and entry.reasons or {})
-	dialog.remove:SetShown(not isNew)
+	dialog.remove:SetShown(not isNew and NS:CanRemove(entry))
 	dialog:Show()
 	dialog:Raise()
 end
@@ -1277,16 +1289,37 @@ function UI:SaveEntryDialog()
 	self:Refresh()
 end
 
+function UI:RemoveKOS(name)
+	local ok, err = NS:RemoveKOS(name)
+	if not ok and err then
+		self:Status(err, true)
+	end
+end
+
+function UI:RemoveGuild(name)
+	local ok, err = NS:RemoveGuild(name)
+	if not ok and err then
+		self:Status(err, true)
+	end
+end
+
 function UI:RemoveFromDialog()
 	local dialog = self.dialog
 	if not dialog then
 		return
 	end
 	local name = dialog.editingName or dialog.nameBox:GetText()
+	local ok, err
 	if dialog.kind == "guild" then
-		NS:RemoveGuild(name)
+		ok, err = NS:RemoveGuild(name)
 	else
-		NS:RemoveKOS(name)
+		ok, err = NS:RemoveKOS(name)
+	end
+	if not ok then
+		if err then
+			self:Status(err, true)
+		end
+		return
 	end
 	dialog:Hide()
 	self:Refresh()

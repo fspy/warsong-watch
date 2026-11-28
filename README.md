@@ -61,6 +61,11 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   Guild broadcast goes to every guild member running Warsong Watch; it pauses
   when you are not in the sync guild. There is no channel and no default
   channel name.
+- **Removal is limited to the player who added a record.** Everyone else sees
+  the entry without the × / right-click remove, and the dialog hides Remove;
+  a synced delete from anyone but the adder is ignored, so a guildmate's list
+  cannot be removed remotely. Records from older builds with no recorded adder
+  stay removable so nothing gets stuck.
 - Notes are private and never leave your client.
 - `/ww debug` prints client diagnostics: active addon restrictions, detection
   state, and any action the client refused for this addon.
