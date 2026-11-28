@@ -334,9 +334,14 @@ local function createRow(parent)
 	row.bg:SetAllPoints()
 	row.bg:SetColorTexture(1, 1, 1, 0.03)
 
+	row.level = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.level:SetPoint("LEFT", 8, 0)
+	row.level:SetWidth(26)
+	row.level:SetJustifyH("RIGHT")
+
 	row.name = label(row, "", "GameFontNormal", C_TEXT)
-	row.name:SetPoint("LEFT", 8, 0)
-	row.name:SetWidth(200)
+	row.name:SetPoint("LEFT", 40, 0)
+	row.name:SetWidth(170)
 	row.name:SetJustifyH("LEFT")
 
 	row.guild = label(row, "", "GameFontHighlightSmall", C_GREY)
@@ -463,6 +468,7 @@ function UI:RefreshKOS()
 		row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.05 or 0.02)
 
 		local entry = item.entry
+		row.level:SetText(entry.level and tostring(entry.level) or "")
 		row.name:SetText(item.name)
 		local r, g, b = NS:ClassColor(entry.class)
 		row.name:SetTextColor(r, g, b)
@@ -483,6 +489,21 @@ function UI:RefreshKOS()
 		}
 		if entry.guild then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = entry.guild, color = { 0.7, 0.7, 0.7 } }
+		end
+		if entry.level or entry.class then
+			local className = entry.class
+				and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[entry.class] or entry.class)
+			local parts = {}
+			if entry.level then
+				parts[#parts + 1] = "Level " .. entry.level
+			end
+			if className then
+				parts[#parts + 1] = className
+			end
+			row.tooltipLines[#row.tooltipLines + 1] = {
+				text = table.concat(parts, " · "),
+				color = { 0.8, 0.8, 0.8 },
+			}
 		end
 		if #labels > 0 then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(labels, ", ") }
@@ -530,7 +551,13 @@ function UI:StartAdd()
 		self:Status("Enter a character name.", true)
 		return
 	end
-	self:OpenEntryDialog("kos", name, true, nil)
+	local classFile, level
+	local targetName = NS:UnitFullName("target")
+	if targetName and targetName == name then
+		classFile = NS:ClassFile("target")
+		level = NS:UnitLevelSafe("target")
+	end
+	self:OpenEntryDialog("kos", name, true, classFile, level)
 end
 
 function UI:AddTarget()
@@ -539,7 +566,7 @@ function UI:AddTarget()
 		self:Status("No player target.", true)
 		return
 	end
-	self:OpenEntryDialog("kos", name, true, NS:ClassFile("target"))
+	self:OpenEntryDialog("kos", name, true, NS:ClassFile("target"), NS:UnitLevelSafe("target"))
 end
 
 -- Guild page ------------------------------------------------------------------
@@ -610,6 +637,9 @@ function UI:RefreshGuilds()
 		if not row then
 			row = createRow(content)
 			row.guild:Hide()
+			row.level:Hide()
+			row.name:ClearAllPoints()
+			row.name:SetPoint("LEFT", 8, 0)
 			row.name:SetWidth(300)
 			row.reasons:ClearAllPoints()
 			row.reasons:SetPoint("LEFT", 320, 0)
@@ -708,6 +738,9 @@ function UI:BuildEntryDialog()
 	dialog.nameLabel = label(dialog, "Name", "GameFontNormal", C_GREY)
 	dialog.nameLabel:SetPoint("TOPLEFT", 20, -54)
 
+	dialog.info = label(dialog, "", "GameFontHighlightSmall", C_GREY)
+	dialog.info:SetPoint("LEFT", dialog.nameLabel, "RIGHT", 10, 0)
+
 	dialog.nameBox = editBox(dialog, 320, "Character name")
 	dialog.nameBox:SetPoint("TOPLEFT", 20, -72)
 
@@ -757,7 +790,7 @@ function UI:BuildEntryDialog()
 	dialog.remove:SetPoint("BOTTOMLEFT", 20, 18)
 end
 
-function UI:OpenEntryDialog(kind, name, isNew, classFile)
+function UI:OpenEntryDialog(kind, name, isNew, classFile, level)
 	local dialog = self.dialog
 	if not dialog then
 		return
@@ -771,9 +804,21 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile)
 		end
 	end
 
+	if not isGuild then
+		local targetName = NS:UnitFullName("target")
+		if targetName and targetName == name then
+			classFile = NS:ClassFile("target")
+			level = NS:UnitLevelSafe("target")
+		elseif entry then
+			classFile = classFile or entry.class
+			level = level or entry.level
+		end
+	end
+
 	dialog.kind = kind
 	dialog.editingName = (not isNew) and name or nil
 	dialog.classFile = classFile
+	dialog.level = level
 	dialog.isNew = isNew
 
 	if isGuild then
@@ -802,6 +847,7 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile)
 	if isGuild then
 		dialog.guildBox:SetText("")
 		dialog.noteBox:SetText("")
+		dialog.info:SetText("")
 	else
 		dialog.guildBox:SetText(entry and entry.guild or "")
 		dialog.noteBox:SetText(entry and entry.note or "")
@@ -811,6 +857,16 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile)
 				dialog.guildBox:SetText(NS:UnitGuild("target") or "")
 			end
 		end
+		local className = classFile
+			and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classFile] or classFile)
+		local parts = {}
+		if level then
+			parts[#parts + 1] = "Level " .. level
+		end
+		if className then
+			parts[#parts + 1] = className
+		end
+		dialog.info:SetText(#parts > 0 and table.concat(parts, " · ") or "Class / level unknown")
 	end
 
 	dialog.grid:Set(entry and entry.reasons or {})
@@ -839,7 +895,7 @@ function UI:SaveEntryDialog()
 		end
 		self:Status(("Saved guild %s."):format(entry.name))
 	else
-		entry, err = NS:SaveKOS(name, dialog.guildBox:GetText(), reasons, dialog.noteBox:GetText(), dialog.classFile)
+		entry, err = NS:SaveKOS(name, dialog.guildBox:GetText(), reasons, dialog.noteBox:GetText(), dialog.classFile, dialog.level)
 		if not entry then
 			self:Status(err or "Could not save that name.", true)
 			return

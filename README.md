@@ -46,7 +46,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 - Right-click the horn, or use Game Menu → Options → AddOns → Warsong Watch for
   settings.
 - **Kill on Sight**: add a name, use your current target, pick reasons with the
-  toggle chips, save. Click a row to edit; right-click or × to remove.
+  toggle chips, save. Class and level are captured from your target (secret
+  values are skipped) and shown in the list, tooltip and synced records.
+  Click a row to edit; right-click or × to remove.
 - **Guilds**: add a guild by name or from your target's guild.
 - **Sync**: on/off, sync guild (default Warsong Legacy), mode (guild /
   party-raid / named peers), peer names, status and “Sync now”.

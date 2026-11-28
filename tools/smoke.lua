@@ -104,6 +104,7 @@ function GetServerTime() return 1700000000 end
 function UnitName(unit) return "Mage", "Spy" end
 UnitNameUnmodified = function(unit) return "Mage", "Spy" end
 function UnitClass(unit) return "Mage", "MAGE" end
+function UnitLevel(unit) return 60 end
 function GetGuildInfo(unit) return "Warsong Legacy" end
 function UnitGUID(unit) return "Player-1" end
 
@@ -266,12 +267,13 @@ end
 
 local prefix = NS.PREFIXES[1]
 local t = b36(1700000000)
-NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s"):format(t), "GUILD", "Peer One")
+NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s|c=MAGE|l=1o"):format(t), "GUILD", "Peer One")
 local remote = NS:KOSEntry("Remote Person")
 assert(remote, "remote record not created")
 assert(remote.reasons.ganker, "remote reason missing")
 assert(remote.addedBy == "Peer One", "remote addedBy missing")
-print("remote", remote.addedBy, remote.reasons.ganker)
+assert(remote.class == "MAGE" and remote.level == 60, "remote class/level missing")
+print("remote", remote.addedBy, remote.reasons.ganker, remote.class, remote.level)
 
 NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=2|t=%s|d=1"):format(b36(1700000001)), "GUILD", "Peer One")
 assert(remote.deleted, "tombstone not applied")
@@ -288,9 +290,11 @@ assert(NS.Sync:Status().paused, "guild pin should pause")
 print("paused outside pin")
 GetGuildInfo = realGuild
 
-NS:SaveKOS("Local Person", nil, { ganker = true }, "note")
+NS:SaveKOS("Local Person", nil, { ganker = true }, "note", "PRIEST", 42)
 assert(#NS.Sync.outbox + #NS.Sync.bulk > 0, "local change not queued")
-print("queued local change", #NS.Sync.outbox + #NS.Sync.bulk)
+local localEntry = NS:KOSEntry("Local Person")
+assert(localEntry.class == "PRIEST" and localEntry.level == 42, "local class/level missing")
+print("queued local change", #NS.Sync.outbox + #NS.Sync.bulk, localEntry.class, localEntry.level)
 
 NS.Sync:SetPeers("Peer One, Peer Two")
 assert(NS.Sync:PeerCount() == 2, "peer parsing")

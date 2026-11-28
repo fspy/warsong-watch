@@ -200,7 +200,7 @@ function NS:IsKOS(name)
 	return entry ~= nil and not entry.deleted
 end
 
-function NS:AddKOS(name, reasonKey, note, classFile, guild)
+function NS:AddKOS(name, reasonKey, note, classFile, guild, level)
 	name = NS:NormalizeName(name)
 	if not name then
 		return nil, "Enter a character name."
@@ -226,6 +226,9 @@ function NS:AddKOS(name, reasonKey, note, classFile, guild)
 	end
 	if guild and guild ~= "" then
 		entry.guild = guild
+	end
+	if level then
+		entry.level = level
 	end
 	entry.changed = NS:Now()
 	NS:NotifyChange()
@@ -253,8 +256,8 @@ function NS:SetKOSNote(name, note)
 end
 
 -- Replace the whole reason set and optional note/guild for a player.
-function NS:SaveKOS(name, guild, reasons, note, classFile)
-	local entry, err = NS:AddKOS(name, nil, nil, classFile)
+function NS:SaveKOS(name, guild, reasons, note, classFile, level)
+	local entry, err = NS:AddKOS(name, nil, nil, classFile, nil, level)
 	if not entry then
 		return nil, err
 	end
@@ -266,6 +269,12 @@ function NS:SaveKOS(name, guild, reasons, note, classFile)
 	end
 	entry.note = (note and note ~= "") and note or nil
 	entry.guild = (guild and guild ~= "") and guild or nil
+	if classFile then
+		entry.class = classFile
+	end
+	if level then
+		entry.level = level
+	end
 	NS:LocalChange("P", name)
 	NS:NotifyChange()
 	return entry
@@ -431,6 +440,18 @@ function NS:ClassFile(unit)
 		return nil
 	end
 	return classFile
+end
+
+function NS:UnitLevelSafe(unit)
+	local level = UnitLevel(unit)
+	if issecretvalue and issecretvalue(level) then
+		return nil
+	end
+	level = tonumber(level)
+	if not level or level <= 0 or level > 255 then
+		return nil
+	end
+	return level
 end
 
 function NS:TimeAgo(stamp)

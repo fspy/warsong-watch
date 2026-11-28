@@ -361,6 +361,12 @@ function Sync:BuildRecord(kind, key)
 	if kind == "P" and entry.guild and entry.guild ~= "" then
 		fields[#fields + 1] = "g=" .. escape(entry.guild)
 	end
+	if kind == "P" and entry.class then
+		fields[#fields + 1] = "c=" .. escape(entry.class)
+	end
+	if kind == "P" and entry.level then
+		fields[#fields + 1] = "l=" .. to36(entry.level)
+	end
 	if entry.map then
 		fields[#fields + 1] = "m=" .. to36(entry.map)
 	end
@@ -385,9 +391,17 @@ local function parseRecord(text)
 		changed = from36(fields.t) or 0,
 		addedBy = fields.b and unescape(fields.b) or nil,
 		guild = fields.g and unescape(fields.g) or nil,
+		class = fields.c and unescape(fields.c) or nil,
+		level = fields.l and from36(fields.l) or nil,
 		deleted = fields.d == "1",
 		map = fields.m and from36(fields.m) or nil,
 	}
+	if record.class and (not RAID_CLASS_COLORS or not RAID_CLASS_COLORS[record.class]) then
+		record.class = nil
+	end
+	if record.level and (record.level < 1 or record.level > 255) then
+		record.level = nil
+	end
 	if record.name == "" or #record.name > 64 then
 		return nil
 	end
@@ -634,6 +648,12 @@ function Sync:Apply(kind, author, text)
 	entry.deleted = record.deleted or nil
 	if kind == "P" then
 		entry.guild = record.guild or entry.guild
+		if record.class then
+			entry.class = record.class
+		end
+		if record.level then
+			entry.level = record.level
+		end
 	end
 	if record.map then
 		entry.map = record.map

@@ -10,6 +10,8 @@
 - Four message prefixes for broadcast (40 burst, then ~4/s); whispers for peers.
 - No channel and no default channel name; guild sync pauses outside the pinned guild.
 - Sync tab: on/off, sync guild, mode, peers, status, sync now; 1 s status refresh.
+- Player class and level captured from the target, shown in the list/tooltip and
+  carried in sync records (validated on receipt; secret values skipped).
 
 
 ## 0.1.0
