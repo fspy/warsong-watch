@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.3.3"
+	return "0.3.4"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -638,17 +638,23 @@ blockWatcher:SetScript("OnEvent", function(_, event, first, second)
 	end
 end)
 
--- What the client actually ran: the macro text, then the targeting call.
+-- What the client actually ran: the macro text, then the targeting call. Both
+-- hooks only copy plain locals; the bookkeeping is deferred, so no addon code
+-- runs inside the secure macro/targeting dispatch (that is what taints it).
+local function traceLater(what)
+	C_Timer.After(0, function()
+		table.insert(NS.Trace, 1, { what = what, when = time() })
+		NS.Trace[6] = nil
+	end)
+end
 if C_Macro and C_Macro.RunMacroText then
 	pcall(hooksecurefunc, C_Macro, "RunMacroText", function(text)
-		table.insert(NS.Trace, 1, { what = "macro " .. tostring(text):gsub("\n", " ; "), when = time() })
-		NS.Trace[6] = nil
+		traceLater("macro " .. tostring(text):gsub("\n", " ; "))
 	end)
 end
 if TargetUnit then
 	pcall(hooksecurefunc, "TargetUnit", function(name, exact)
-		table.insert(NS.Trace, 1, { what = ("TargetUnit(%s, %s)"):format(tostring(name), tostring(exact)), when = time() })
-		NS.Trace[6] = nil
+		traceLater(("TargetUnit(%s, %s)"):format(tostring(name), tostring(exact)))
 	end)
 end
 
@@ -687,10 +693,17 @@ function NS:PrintDebug()
 	if #NS.Blocked == 0 then
 		out("blocked by the client: nothing this session")
 	else
+		local taintHint = false
 		for index = #NS.Blocked, 1, -1 do
 			local entry = NS.Blocked[index]
 			out(("blocked: %s %s (%s) %ds ago x%d"):format(entry.event, entry.func, entry.addon,
 				math.max(0, time() - (entry.when or 0)), entry.count or 1))
+			if entry.func:find("SetRaidTarget") or entry.func:find("FocusUnit") or entry.func == "UNKNOWN()" then
+				taintHint = true
+			end
+		end
+		if taintHint then
+			out("those are taint findings: /console taintLog 2, reproduce, then Logs/taint.log names the origin")
 		end
 	end
 

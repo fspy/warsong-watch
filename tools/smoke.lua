@@ -374,7 +374,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.3.3", "version mismatch")
+assert(NS.VERSION == "0.3.4", "version mismatch")
 NS.UI.frame:Hide()
 SlashCmdList["WARSONGWATCH"]("")
 assert(NS.UI.frame:IsShown(), "/ww did not open the window")

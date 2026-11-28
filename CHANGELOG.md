@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.4
+
+- The macro / TargetUnit trace is recorded on the next frame instead of inside
+  the secure macro dispatch. Nothing of ours now runs synchronously in the
+  click-to-mark path, so a `/tm` macro's `SetRaidTarget` cannot be tainted by
+  the tracer.
+- `/ww debug` says when a refusal is a taint finding and how to capture the
+  origin with `/console taintLog 2`.
+
+
 ## 0.3.3
 
 - Diagnostics for the client's "blocked from an action only available to the
