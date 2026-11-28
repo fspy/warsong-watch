@@ -371,3 +371,9 @@ NS.UI:RefreshEncounters()
 local encounters = NS.UI.pages.encounters
 print("encounter rows", #encounters.rows, "count", encounters.count:GetText())
 print("OK5")
+
+print("=== COMMANDS ===")
+print("version", NS.VERSION)
+SlashCmdList["WARSONGWATCH"]("")
+SlashCmdList["WARSONGWATCH"]("show")
+print("OK6")

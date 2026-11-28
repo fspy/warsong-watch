@@ -8,7 +8,17 @@ local ADDON, NS = ...
 _G.WarsongWatch = NS
 
 NS.ADDON = ADDON
-NS.VERSION = "0.1.0"
+local function addonVersion()
+	local getter = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	if getter then
+		local ok, version = pcall(getter, ADDON, "Version")
+		if ok and type(version) == "string" and version ~= "" then
+			return version
+		end
+	end
+	return "0.3.0"
+end
+NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
 NS.PROTOCOL = 1
 
@@ -564,6 +574,21 @@ end
 function NS:OpenOptions()
 	if NS.Options and NS.Options.Open then
 		NS.Options:Open()
+	end
+end
+
+-- /ww opens the options panel; /ww show opens the window.
+SlashCmdList = SlashCmdList or {}
+SLASH_WARSONGWATCH1 = "/ww"
+SLASH_WARSONGWATCH2 = "/warsongwatch"
+SlashCmdList["WARSONGWATCH"] = function(message)
+	message = (message or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	if message == "show" then
+		NS:Toggle()
+	elseif message == "" or message == "options" or message == "settings" then
+		NS:OpenOptions()
+	else
+		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww opens settings, /ww show opens the window."):format(NS.VERSION))
 	end
 end
 

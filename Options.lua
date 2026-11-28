@@ -65,8 +65,13 @@ function Options:Initialize()
 
 	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	note:SetPoint("TOPLEFT", 16, -204)
-	note:SetText("No slash commands. Open the window from the minimap button or this panel.")
+	note:SetText("/ww opens this panel, /ww show opens the window. The minimap button does both.")
 	note:SetTextColor(0.6, 0.6, 0.6)
+
+	local version = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	version:SetPoint("TOPRIGHT", -16, -18)
+	version:SetText("v" .. tostring(NS.VERSION or "?"))
+	version:SetTextColor(0.6, 0.6, 0.6)
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
 		local category = Settings.RegisterCanvasLayoutCategory(panel, "Warsong Watch")

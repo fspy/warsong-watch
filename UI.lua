@@ -204,7 +204,7 @@ function UI:Initialize()
 	title:SetPoint("TOPLEFT", 22, -16)
 	frame.title = title
 
-	local subtitle = label(frame, "WARSONG LEGACY  ·  KILL ON SIGHT", "GameFontNormalSmall", C_RED)
+	local subtitle = label(frame, ("WARSONG LEGACY  ·  KILL ON SIGHT  ·  v%s"):format(tostring(NS.VERSION or "?")), "GameFontNormalSmall", C_RED)
 	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 1, -2)
 
 	local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
