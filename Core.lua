@@ -577,6 +577,9 @@ frame:SetScript("OnEvent", function(_, event, addon)
 		if NS.Sync then
 			NS.Sync:Initialize()
 		end
+		if NS.Detect then
+			NS.Detect:Initialize()
+		end
 		if NS.UI then
 			NS.UI:Initialize()
 		end

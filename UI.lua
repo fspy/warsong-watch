@@ -256,6 +256,7 @@ function UI:Initialize()
 	self:BuildEncountersPage(self.pages.encounters)
 	self:BuildSyncPage(self.pages.sync)
 	self:BuildEntryDialog()
+	self:BuildAlert()
 
 	self:SetTab("kos")
 	self:Refresh()
@@ -325,6 +326,87 @@ function UI:Status(text, isError)
 end
 
 -- KOS page --------------------------------------------------------------------
+
+local function createSeenRow(parent)
+	local row = CreateFrame("Button", nil, parent)
+	row:SetHeight(28)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row.bg = row:CreateTexture(nil, "BACKGROUND")
+	row.bg:SetAllPoints()
+	row.bg:SetColorTexture(1, 1, 1, 0.03)
+
+	row.level = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.level:SetPoint("LEFT", 8, 0)
+	row.level:SetWidth(26)
+	row.level:SetJustifyH("RIGHT")
+
+	row.name = label(row, "", "GameFontNormal", C_TEXT)
+	row.name:SetPoint("LEFT", 40, 0)
+	row.name:SetWidth(150)
+	row.name:SetJustifyH("LEFT")
+
+	row.guild = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.guild:SetPoint("LEFT", 196, 0)
+	row.guild:SetWidth(130)
+	row.guild:SetJustifyH("LEFT")
+
+	row.last = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.last:SetPoint("LEFT", 332, 0)
+	row.last:SetWidth(84)
+	row.last:SetJustifyH("LEFT")
+
+	row.count = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.count:SetPoint("LEFT", 420, 0)
+	row.count:SetWidth(44)
+	row.count:SetJustifyH("LEFT")
+
+	row.wl = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.wl:SetPoint("LEFT", 468, 0)
+	row.wl:SetWidth(54)
+	row.wl:SetJustifyH("LEFT")
+
+	row.zone = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.zone:SetPoint("LEFT", 526, 0)
+	row.zone:SetWidth(160)
+	row.zone:SetJustifyH("LEFT")
+
+	row.add = CreateFrame("Button", nil, row)
+	row.add:SetSize(20, 20)
+	row.add:SetPoint("RIGHT", -48, 0)
+	local addText = row.add:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	addText:SetAllPoints()
+	addText:SetText("+")
+	addText:SetTextColor(0.5, 0.9, 0.5)
+
+	row.remove = CreateFrame("Button", nil, row)
+	row.remove:SetSize(20, 20)
+	row.remove:SetPoint("RIGHT", -6, 0)
+	local removeText = row.remove:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	removeText:SetAllPoints()
+	removeText:SetText("×")
+	removeText:SetTextColor(0.9, 0.35, 0.3)
+
+	row:SetScript("OnEnter", function(self)
+		self.bg:SetColorTexture(1, 1, 1, 0.08)
+		if not self.tooltipLines then
+			return
+		end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		for _, tooltipLine in ipairs(self.tooltipLines) do
+			if tooltipLine.color then
+				GameTooltip:AddLine(tooltipLine.text, tooltipLine.color[1], tooltipLine.color[2], tooltipLine.color[3], true)
+			else
+				GameTooltip:AddLine(tooltipLine.text, 1, 1, 1, true)
+			end
+		end
+		GameTooltip:Show()
+	end)
+	row:SetScript("OnLeave", function(self)
+		self.bg:SetColorTexture(1, 1, 1, 0.03)
+		GameTooltip:Hide()
+	end)
+	return row
+end
 
 local function createRow(parent)
 	local row = CreateFrame("Button", nil, parent)
@@ -518,6 +600,12 @@ function UI:RefreshKOS()
 			row.tooltipLines[#row.tooltipLines + 1] = { text = entry.note, color = { 0.85, 0.8, 0.6 } }
 		end
 		row.tooltipLines[#row.tooltipLines + 1] = { text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)) }
+		if entry.lastSeen then
+			row.tooltipLines[#row.tooltipLines + 1] = {
+				text = ("Last seen %s by %s"):format(NS:TimeAgo(entry.lastSeen), entry.seenBy or "?"),
+				color = { 0.7, 0.7, 0.7 },
+			}
+		end
 		local where = NS:LocationName(entry)
 		if where then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. where, color = { 0.7, 0.7, 0.7 } }
@@ -675,6 +763,12 @@ function UI:RefreshGuilds()
 		if #labels > 0 then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(labels, ", ") }
 		end
+		if entry.lastSeen then
+			row.tooltipLines[#row.tooltipLines + 1] = {
+				text = ("Last member %s · %s"):format(entry.lastMember or "?", NS:TimeAgo(entry.lastSeen)),
+				color = { 0.7, 0.7, 0.7 },
+			}
+		end
 
 		local guildName = entry.name or item.key
 		row.tooltipLines[#row.tooltipLines + 1] = { text = "Click to edit  ·  Right-click to remove", color = { 0.6, 0.6, 0.6 } }
@@ -718,6 +812,54 @@ end
 -- Entry dialog ---------------------------------------------------------------
 -- Add or edit a player or guild. Reasons are checkboxes, so the selected state
 -- is visible and clicking a ticked reason removes it.
+
+function UI:BuildAlert()
+	if self.alert then
+		return
+	end
+	local alert = CreateFrame("Frame", "WarsongWatchAlert", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	alert:SetSize(400, 92)
+	alert:SetPoint("TOP", UIParent, "TOP", 0, -190)
+	alert:SetFrameStrata("FULLSCREEN_DIALOG")
+	makeBackdrop(alert)
+	alert:Hide()
+	alert.title = label(alert, "", "GameFontNormalLarge", C_RED)
+	alert.title:SetPoint("TOPLEFT", 16, -14)
+	alert.text = label(alert, "", "GameFontHighlight", C_TEXT)
+	alert.text:SetPoint("TOPLEFT", 16, -42)
+	alert.text:SetWidth(368)
+	alert.text:SetJustifyH("LEFT")
+	self.alert = alert
+	self.alertToken = 0
+end
+
+function UI:ShowAlert(title, text)
+	if not self.alert then
+		return
+	end
+	local alert = self.alert
+	alert.title:SetText(title)
+	alert.text:SetText(text)
+	alert:SetAlpha(1)
+	alert:Show()
+	self.alertToken = (self.alertToken or 0) + 1
+	local token = self.alertToken
+	C_Timer.After(5, function()
+		if UI.alertToken ~= token then
+			return
+		end
+		if UIFrameFadeOut then
+			UIFrameFadeOut(alert, 1, 1, 0)
+			C_Timer.After(1.1, function()
+				if UI.alertToken == token then
+					alert:Hide()
+				end
+			end)
+		else
+			alert:Hide()
+		end
+	end)
+end
 
 function UI:BuildEntryDialog()
 	if self.dialog then
@@ -800,7 +942,7 @@ function UI:BuildEntryDialog()
 	dialog.remove:SetPoint("BOTTOMLEFT", 20, 18)
 end
 
-function UI:OpenEntryDialog(kind, name, isNew, classFile, level)
+function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
 	local dialog = self.dialog
 	if not dialog then
 		return
@@ -819,9 +961,11 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level)
 		if targetName and targetName == name then
 			classFile = NS:ClassFile("target")
 			level = NS:UnitLevelSafe("target")
+			guild = NS:UnitGuild("target")
 		elseif entry then
 			classFile = classFile or entry.class
 			level = level or entry.level
+			guild = guild or entry.guild
 		end
 	end
 
@@ -859,14 +1003,8 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level)
 		dialog.noteBox:SetText("")
 		dialog.info:SetText("")
 	else
-		dialog.guildBox:SetText(entry and entry.guild or "")
+		dialog.guildBox:SetText(entry and entry.guild or (isNew and guild) or "")
 		dialog.noteBox:SetText(entry and entry.note or "")
-		if isNew then
-			local targetName = NS:UnitFullName("target")
-			if targetName and targetName == NS:NormalizeName(name) then
-				dialog.guildBox:SetText(NS:UnitGuild("target") or "")
-			end
-		end
 		local className = classFile
 			and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classFile] or classFile)
 		local parts = {}
@@ -941,22 +1079,196 @@ end
 -- Encounters page -------------------------------------------------------------
 
 function UI:BuildEncountersPage(page)
+	page.seenPeriod = "all"
+
 	local title = label(page, "Recent encounters", "GameFontNormalLarge", C_TEXT)
 	title:SetPoint("TOPLEFT", 0, -4)
 
-	local body = label(page,
-		"Automatic detection is the next milestone.\n\n" ..
-		"Nameplates, target, focus and mouseover will be scanned the way Forever allows " ..
-		"(no combat log payload), and every fight will be recorded with where and when it happened.\n\n" ..
-		"Until then, use “Add target” on the Kill on Sight page.",
-		"GameFontHighlight", C_GREY)
-	body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
-	body:SetWidth(700)
-	body:SetJustifyH("LEFT")
-	body:SetSpacing(3)
+	page.count = label(page, "", "GameFontHighlightSmall", C_GREY)
+	page.count:SetPoint("TOPRIGHT", 0, -8)
+
+	page.filterButtons = {}
+	local filters = {
+		{ key = "today", label = "Today" },
+		{ key = "week", label = "7 days" },
+		{ key = "all", label = "All" },
+	}
+	local x = 0
+	for _, filter in ipairs(filters) do
+		local filterButton = button(page, filter.label, 80, 22, function()
+			page.seenPeriod = filter.key
+			UI:RefreshEncounters()
+		end)
+		filterButton:SetPoint("TOPLEFT", x, -34)
+		page.filterButtons[filter.key] = filterButton
+		x = x + 84
+	end
+
+	page.search = editBox(page, 220, "Search")
+	page.search:SetPoint("TOPLEFT", x + 8, -34)
+	page.search:SetScript("OnTextChanged", function(self)
+		if self.hint then
+			self.hint:SetShown(self:GetText() == "")
+		end
+		UI:RefreshEncounters()
+	end)
+
+	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 0, -68)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 24)
+	page.scroll = scroll
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(1, 1)
+	scroll:SetScrollChild(content)
+	page.content = content
+	page.rows = {}
+
+	page.empty = label(page,
+		"No encounters yet.\n\nEnemies appear here as their nameplates, target, focus or mouseover are seen.",
+		"GameFontDisable", C_GREY)
+	page.empty:SetPoint("CENTER", page, "CENTER", 0, 20)
+	page.empty:SetJustifyH("CENTER")
 
 	page.status = label(page, "", "GameFontHighlightSmall", C_GREY)
 	page.status:SetPoint("BOTTOMLEFT", 2, 4)
+end
+
+function UI:RefreshEncounters()
+	local page = self.pages and self.pages.encounters
+	if not page then
+		return
+	end
+	local period = page.seenPeriod or "all"
+	local now = time()
+	local cutoff
+	if period == "today" then
+		cutoff = now - 86400
+	elseif period == "week" then
+		cutoff = now - 7 * 86400
+	end
+	local search = (page.search:GetText() or ""):lower()
+
+	local list = {}
+	for name, seen in pairs(NS.db.seen) do
+		if (not cutoff or (seen.lastSeen or 0) >= cutoff)
+			and (search == ""
+				or name:lower():find(search, 1, true)
+				or (seen.guild or ""):lower():find(search, 1, true)) then
+			list[#list + 1] = { name = name, seen = seen }
+		end
+	end
+	table.sort(list, function(left, right)
+		return (left.seen.lastSeen or 0) > (right.seen.lastSeen or 0)
+	end)
+
+	for key, filterButton in pairs(page.filterButtons) do
+		local active = key == period
+		local fontString = filterButton:GetFontString()
+		if fontString then
+			if active then
+				fontString:SetTextColor(1, 0.82, 0)
+			else
+				fontString:SetTextColor(0.65, 0.65, 0.65)
+			end
+		end
+	end
+
+	local content = page.content
+	local width = math.max(400, page.scroll:GetWidth() - 4)
+	content:SetWidth(width)
+	content:SetHeight(math.max(1, #list * 28))
+	page.empty:SetShown(#list == 0)
+	page.count:SetText(("%d seen"):format(#list))
+
+	for index, item in ipairs(list) do
+		local row = page.rows[index]
+		if not row then
+			row = createSeenRow(content)
+			page.rows[index] = row
+		end
+		row:SetWidth(width)
+		row:SetPoint("TOPLEFT", 0, -(index - 1) * 28)
+		row:Show()
+		row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.05 or 0.02)
+
+		local seen = item.seen
+		local r, g, b = NS:ClassColor(seen.class)
+		row.level:SetText(seen.level and tostring(seen.level) or "")
+		row.name:SetText(item.name)
+		row.name:SetTextColor(r, g, b)
+		row.guild:SetText(seen.guild or "")
+		row.last:SetText(seen.lastSeen and NS:TimeAgo(seen.lastSeen) or "")
+		row.count:SetText(seen.count and (seen.count .. "x") or "")
+		row.wl:SetText(("%dW %dL"):format(seen.wins or 0, seen.losses or 0))
+		row.zone:SetText(NS:LocationName(seen) or "")
+
+		local className = seen.class
+			and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[seen.class] or seen.class)
+		row.tooltipLines = {
+			{ text = item.name, color = { r, g, b } },
+		}
+		if seen.guild then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = seen.guild, color = { 0.7, 0.7, 0.7 } }
+		end
+		if seen.level or className then
+			local parts = {}
+			if seen.level then
+				parts[#parts + 1] = "Level " .. seen.level
+			end
+			if className then
+				parts[#parts + 1] = className
+			end
+			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(parts, " · "), color = { 0.8, 0.8, 0.8 } }
+		end
+		row.tooltipLines[#row.tooltipLines + 1] = {
+			text = ("First seen %s · last seen %s"):format(
+				seen.firstSeen and NS:TimeAgo(seen.firstSeen) or "?",
+				seen.lastSeen and NS:TimeAgo(seen.lastSeen) or "?"),
+		}
+		row.tooltipLines[#row.tooltipLines + 1] = {
+			text = ("Seen %d time(s) · %dW %dL"):format(seen.count or 0, seen.wins or 0, seen.losses or 0),
+		}
+		local where = NS:LocationName(seen)
+		if where then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = "At " .. where, color = { 0.7, 0.7, 0.7 } }
+		end
+		if seen.seenBy then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = "Seen by " .. seen.seenBy, color = { 0.7, 0.7, 0.7 } }
+		end
+		row.tooltipLines[#row.tooltipLines + 1] = {
+			text = "Click to add to Kill on Sight  ·  Right-click to remove",
+			color = { 0.6, 0.6, 0.6 },
+		}
+
+		local name = item.name
+		row.add:SetScript("OnClick", function()
+			UI:AddSeenToKOS(name)
+		end)
+		row.remove:SetScript("OnClick", function()
+			NS.db.seen[name] = nil
+			UI:RefreshEncounters()
+		end)
+		row:SetScript("OnClick", function(_, mouseButton)
+			if mouseButton == "RightButton" then
+				NS.db.seen[name] = nil
+				UI:RefreshEncounters()
+			else
+				UI:AddSeenToKOS(name)
+			end
+		end)
+	end
+
+	for index = #list + 1, #page.rows do
+		page.rows[index]:Hide()
+	end
+end
+
+function UI:AddSeenToKOS(name)
+	local seen = NS.db.seen[name]
+	if not seen then
+		return
+	end
+	self:OpenEntryDialog("kos", name, true, seen.class, seen.level, seen.guild)
 end
 
 -- Sync page -------------------------------------------------------------------
@@ -1109,6 +1421,7 @@ function UI:Refresh()
 	local kos, guilds = NS:Counts()
 	self:RefreshKOS()
 	self:RefreshGuilds()
+	self:RefreshEncounters()
 	self:RefreshSync()
 	local title = self.frame.title
 	if title then

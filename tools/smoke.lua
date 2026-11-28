@@ -43,6 +43,8 @@ local function widget(kind)
 	function w:GetCenter() return 500, 500 end
 	function w:SetText(text) self.textValue = text or "" end
 	function w:GetText() return self.textValue end
+	function w:GetFontString() return self end
+	function w:SetAlpha() end
 	function w:SetChecked(value) self.checked = value and true or false end
 	function w:GetChecked() return self.checked end
 	function w:SetAutoFocus() end
@@ -112,7 +114,27 @@ C_Map = {
 function GetRealZoneText() return "Tanaris" end
 function GetInstanceInfo() return "The Deadmines" end
 function GetGuildInfo(unit) return "Warsong Legacy" end
-function UnitGUID(unit) return "Player-1" end
+function UnitGUID(unit)
+	if unit == "player" then return "Player-2" end
+	return "Player-1"
+end
+function UnitExists(unit) return true end
+function UnitIsPlayer(unit) return true end
+function UnitIsEnemy(a, b) return true end
+function UnitRace(unit) return "Human", "Human" end
+function UnitFactionGroup(unit) return "Alliance" end
+function GetPlayerInfoByGUID(guid)
+	return "Human", "MAGE", 8, 1, "Alliance", "Mage", "Spy"
+end
+C_DeathRecap = {
+	GetRecapEvents = function()
+		return { { sourceGUID = "Enemy-1", sourceName = "Enemy" } }
+	end,
+}
+SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 1 }
+function PlaySound() end
+issecrettable = function() return false end
+function UIFrameFadeOut() end
 
 RAID_CLASS_COLORS = {
 	MAGE = { r = 0.25, g = 0.78, b = 0.92 },
@@ -172,6 +194,7 @@ end
 
 loadAddon("Core.lua")
 loadAddon("Sync.lua")
+loadAddon("Detect.lua")
 loadAddon("UI.lua")
 loadAddon("Minimap.lua")
 loadAddon("Options.lua")
@@ -324,3 +347,27 @@ print("dungeon", dungeon.zone, NS:LocationName(dungeon))
 C_Map.GetBestMapForUnit = oldMap
 GetRealZoneText = function() return "Tanaris" end
 print("OK4")
+
+print("=== DETECTION ===")
+NS:AddKOS("Mage Spy", "ganker")
+NS.Detect:ScanUnit("target")
+local seen = NS.db.seen["Mage Spy"]
+assert(seen, "seen entry missing")
+assert(seen.class == "MAGE" and seen.level == 60 and seen.guild == "Warsong Legacy", "seen fields")
+assert(seen.count == 1 and seen.seenBy == "Mage Spy", "seen count/seenBy")
+local kos = NS:KOSEntry("Mage Spy")
+assert(kos.lastSeen and kos.seenBy == "Mage Spy", "KOS last seen")
+print("seen", seen.class, seen.level, seen.guild, seen.count, kos.seenBy)
+
+NS.Detect:PartyKillEvent("Player-2", "Player-1")
+assert(seen.wins == 1, "win not counted")
+NS.Detect:RecordSighting("Enemy", "WARRIOR", 50, "Other Guild", "Horde", "Orc")
+NS.Detect:RememberGUID("Enemy-1", "Enemy")
+NS.Detect:CheckDeathRecap()
+assert(NS.db.seen["Enemy"].losses == 1, "loss not counted")
+print("win/loss", seen.wins, NS.db.seen["Enemy"].losses)
+
+NS.UI:RefreshEncounters()
+local encounters = NS.UI.pages.encounters
+print("encounter rows", #encounters.rows, "count", encounters.count:GetText())
+print("OK5")

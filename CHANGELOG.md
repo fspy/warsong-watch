@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Automatic detection from nameplates, target, focus and mouseover; secret
+  battleground values are skipped.
+- Seen records: class, level, guild, faction, race, first/last seen, times seen,
+  zone, wins/losses and the character that saw them.
+- Encounters tab: Today / 7 days / All filters, search, add to Kill on Sight,
+  remove, tooltips.
+- KOS and guild entries get local last-seen / seen-by when detected.
+- Alerts: chat line, sound and popup (options), 5-minute cooldown per name/guild.
+- Wins from PARTY_KILL (our killing blow or pet); losses from the death recap.
+
 ## 0.2.0
 
 - Live sync: guild-pinned broadcast by default, party/raid and named peers as options.

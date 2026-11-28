@@ -39,14 +39,32 @@ function Options:Initialize()
 
 	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	open:SetSize(180, 24)
-	open:SetPoint("TOPLEFT", 16, -96)
+	open:SetPoint("TOPLEFT", 16, -168)
 	open:SetText("Open Warsong Watch")
 	open:SetScript("OnClick", function()
 		NS:Toggle()
 	end)
 
+	local function optionCheck(text, y, key)
+		local check = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
+		check:SetPoint("TOPLEFT", 16, y)
+		if not check.Text then
+			check.Text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			check.Text:SetPoint("LEFT", check, "RIGHT", 4, 0)
+		end
+		check.Text:SetText(text)
+		check:SetChecked(NS.db.options[key] ~= false)
+		check:SetScript("OnClick", function(self)
+			NS.db.options[key] = self:GetChecked() and true or false
+		end)
+		return check
+	end
+
+	optionCheck("Alert sound", -96, "sound")
+	optionCheck("Alert popup", -128, "popup")
+
 	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	note:SetPoint("TOPLEFT", 16, -132)
+	note:SetPoint("TOPLEFT", 16, -204)
 	note:SetText("No slash commands. Open the window from the minimap button or this panel.")
 	note:SetTextColor(0.6, 0.6, 0.6)
 

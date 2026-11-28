@@ -3,8 +3,8 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.2.0` — list, guilds, live sync (guild-pinned, no channel).
-> Automatic detection and recent encounters are the next milestone.
+> Status: `0.3.0` — list, guilds, live sync, automatic detection and recent
+> encounters. Seen data is local for now; map pins and seen sync are next.
 
 ## Install
 
@@ -50,6 +50,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   values are skipped) and shown in the list, tooltip and synced records. The
   location where you added them is recorded too — map when available, zone or
   instance name otherwise — shown next to who added them and synced. Click a row to edit; right-click or × to remove.
+- **Encounters**: enemies seen on nameplates/target/focus/mouseover appear here
+  with class, level, guild, last seen, times seen, wins/losses, zone and who saw
+  them. Filters Today / 7 days / All; click to add to Kill on Sight.
 - **Guilds**: add a guild by name or from your target's guild.
 - **Sync**: on/off, sync guild (default Warsong Legacy), mode (guild /
   party-raid / named peers), peer names, status and “Sync now”.
@@ -64,10 +67,11 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 - [x] Kill-on-sight list and guild watch, reasons, private notes
 - [x] Live sync: guild-pinned broadcast, party/raid, named peers; class, level,
       added-at and location travel with records
-- [ ] Automatic detection and recent encounters (nameplates, target, focus,
+- [x] Automatic detection and recent encounters (nameplates, target, focus,
       mouseover; Forever has no combat-log payload)
-- [ ] Last seen / seen by on detected players (local first, sync later)
-- [ ] Alerts, tooltips, optional map pins
+- [x] Last seen / seen by on detected players (local)
+- [x] Alerts: chat, sound, popup
+- [ ] Seen-data sync, optional map pins
 
 ## Development
 
