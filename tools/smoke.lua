@@ -416,7 +416,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.4.1", "version mismatch")
+assert(NS.VERSION == "0.4.2", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()

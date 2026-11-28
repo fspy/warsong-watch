@@ -149,6 +149,14 @@ The workflow checks that the tag matches `## Version:` in the TOC, builds
 matching `release.json`, and attaches only those two assets. No prereleases,
 no channel switching.
 
+It also announces the release on Discord: an embed with the version, that
+version's CHANGELOG section and a direct download link. The webhook lives in
+the `DISCORD_WEBHOOK` repository secret; without it the step is skipped:
+
+```
+gh secret set DISCORD_WEBHOOK --repo fspy/warsong-watch
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

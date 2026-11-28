@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- Releases are announced on the guild Discord. The release workflow posts an
+  embed with the version, the matching CHANGELOG section and a direct download
+  link, using the `DISCORD_WEBHOOK` repository secret (skipped when unset).
+
+
 ## 0.4.1
 
 - Only the player who added a record can remove it. The row's × and

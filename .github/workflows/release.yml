@@ -31,6 +31,22 @@ jobs:
             exit 1
           fi
 
+      - name: Read the release notes
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 == "## " v { inside = 1; next }
+            inside && /^## / { exit }
+            inside { print }
+          ' CHANGELOG.md | sed '/./,$!d' > release-notes.md
+          if [[ -s release-notes.md ]]; then
+            echo "--- release notes"
+            cat release-notes.md
+          else
+            echo "CHANGELOG.md has no '## $version' section; the Discord post links the release instead."
+          fi
+
       - name: Test
         run: |
           set -euo pipefail
@@ -95,3 +111,42 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
+
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          if [[ -z ${DISCORD_WEBHOOK:-} ]]; then
+            echo "DISCORD_WEBHOOK is not set; skipping the Discord notification."
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          tag="v${version}"
+          page="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+          asset="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${tag}/WarsongWatch-${version}-forever.zip"
+          file="WarsongWatch-${version}-forever.zip"
+
+          notes=""
+          if [[ -s release-notes.md ]]; then
+            # Embed descriptions are capped at 4096 characters. jq slices the
+            # string itself, so a multi-byte character is never cut in half.
+            notes=$(jq -Rs '.[0:3500]' release-notes.md)
+          else
+            notes=$(jq -n '"See the release page for the changes."')
+          fi
+
+          payload=$(jq -n \
+            --arg title "Warsong Watch ${version}" \
+            --arg page "$page" \
+            --arg asset "$asset" \
+            --arg file "$file" \
+            --arg version "$version" \
+            --argjson notes "$notes" \
+            '{username: "Warsong Watch", embeds: [{title: $title, url: $page, description: $notes, color: 12600107, fields: [{name: "Version", value: $version, inline: true}, {name: "Download", value: ("[" + $file + "](" + $asset + ")"), inline: true}]}]}')
+          curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            --data "$payload" \
+            "$DISCORD_WEBHOOK" >/dev/null
+          echo "Discord notification sent for ${tag}."
+
