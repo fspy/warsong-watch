@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.3.0"
+	return "0.3.1"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -583,12 +583,16 @@ SLASH_WARSONGWATCH1 = "/ww"
 SLASH_WARSONGWATCH2 = "/warsongwatch"
 SlashCmdList["WARSONGWATCH"] = function(message)
 	message = (message or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-	if message == "show" then
+	if message == "" or message == "show" or message == "window" then
+		if NS.UI then
+			NS.UI:Show()
+		end
+	elseif message == "toggle" then
 		NS:Toggle()
-	elseif message == "" or message == "options" or message == "settings" then
+	elseif message == "options" or message == "settings" then
 		NS:OpenOptions()
 	else
-		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww opens settings, /ww show opens the window."):format(NS.VERSION))
+		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww opens the window, /ww settings opens settings."):format(NS.VERSION))
 	end
 end
 

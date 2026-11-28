@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- `/ww` opens the main window; `/ww settings` (or `/ww options`) opens the
+  options panel; `/ww toggle` toggles, `/ww show` is an alias for open.
+
+
 ## 0.3.0
 
 - Automatic detection from nameplates, target, focus and mouseover; secret
