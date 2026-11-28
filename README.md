@@ -75,12 +75,35 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 
 ## Development
 
-The repository root is the addon folder. The UI smoke test stubs the WoW widget
-API so the list/dialog logic can run outside the game:
+The repo lives outside the game (for example `~/code/warsong-watch`); the copy
+under `Interface/AddOns` belongs to WoWUp. The UI smoke test stubs the WoW
+widget API so the list/dialog logic can run outside the game:
 
 ```
 lua5.1 tools/smoke.lua
 ```
+
+Local workflow:
+
+- `scripts/deploy.sh [AddOns path]` — copy the working tree into AddOns for a
+  manual in-game test.
+- `scripts/uninstall.sh [AddOns path]` — remove that copy before WoWUp installs
+  or updates.
+- `scripts/package.sh [tag]` — build `dist/WarsongWatch-<tag>-forever.zip` and
+  `dist/release.json`. The tag defaults to the TOC version; `0.3.0-beta.2`
+  works for a beta.
+- `scripts/serve.sh [port]` — serve `dist/` for a local “Install from URL”.
+
+WoWUp:
+
+- **Stable**: Addons → Install from URL → `https://github.com/fspy/warsong-watch`;
+  it picks the latest stable tagged release.
+- **Beta**: WoWUp's GitHub provider uses the client-wide default channel and
+  ignores prereleases on Stable. Change WoWUp's default channel to Beta, or
+  install the beta zip from the release page / local serve URL (direct zip
+  installs do not update).
+- Remove a `deploy.sh` copy with `uninstall.sh` before letting WoWUp manage the
+  addon; otherwise WoWUp sees an unmatched manual install.
 
 CI runs on every push and pull request:
 
