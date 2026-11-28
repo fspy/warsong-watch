@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.3.4"
+	return "0.3.5"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -737,11 +737,17 @@ function NS:OpenOptions()
 	end
 end
 
--- /ww opens the options panel; /ww show opens the window.
-SlashCmdList = SlashCmdList or {}
+-- /ww toggles the window, /ww settings opens options, /ww debug prints client
+-- diagnostics.
+--
+-- Do NOT reassign the SlashCmdList global (the old `SlashCmdList = SlashCmdList
+-- or {}`): the client reads that global from secure code inside the macro
+-- dispatch (ChatFrameUtil ImportAllListsToHash, called by EditBox:SendText), so
+-- assigning to it taints every macro command — a `/tm` macro's SetRaidTarget is
+-- refused with ADDON_ACTION_FORBIDDEN naming this addon. Writing a key is fine.
 SLASH_WARSONGWATCH1 = "/ww"
 SLASH_WARSONGWATCH2 = "/warsongwatch"
-SlashCmdList["WARSONGWATCH"] = function(message)
+local function warsongWatchCommand(message)
 	message = (message or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
 	if message == "" or message == "toggle" then
 		NS:Toggle()
@@ -756,6 +762,11 @@ SlashCmdList["WARSONGWATCH"] = function(message)
 	else
 		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww toggles the window (same as Open Warsong Watch), /ww settings opens settings, /ww debug shows client diagnostics."):format(NS.VERSION))
 	end
+end
+
+-- Blizzard owns SlashCmdList by the time addons load; only add the key.
+if SlashCmdList then
+	SlashCmdList["WARSONGWATCH"] = warsongWatchCommand
 end
 
 -- Boot -----------------------------------------------------------------------

@@ -75,6 +75,8 @@ end
 
 UIParent = widget("Frame")
 UISpecialFrames = {}
+SlashCmdList = {}
+local slashTable = SlashCmdList
 tinsert = table.insert
 Minimap = widget("Frame")
 
@@ -374,7 +376,9 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.3.4", "version mismatch")
+assert(NS.VERSION == "0.3.5", "version mismatch")
+assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
+assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
 SlashCmdList["WARSONGWATCH"]("")
 assert(NS.UI.frame:IsShown(), "/ww did not open the window")

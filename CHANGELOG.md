@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.5
+
+- Fixes the "ADDON_ACTION_FORBIDDEN SetRaidTarget" popup on `/tm` macros.
+  `taint.log` showed the macro dispatch (RunMacroText -> EditBox:SendText ->
+  ImportAllListsToHash) reading the global `SlashCmdList`, tainted by this
+  addon's `SlashCmdList = SlashCmdList or {}` assignment; every command in a
+  macro then counted as tainted, and `/tm`'s protected `SetRaidTarget` was
+  refused and blamed on WarsongWatch. The global is no longer reassigned, only
+  the `WARSONGWATCH` key is added.
+- The entry dialog is no longer listed in `UISpecialFrames`: `CloseSpecialWindows`
+  reads those named globals inside `securecall`, and this addon's frame tainted
+  it (same taint.log run, `UIParentPanelManager:1109`). ESC still closes the
+  dialog from its edit boxes.
+
+
 ## 0.3.4
 
 - The macro / TargetUnit trace is recorded on the next frame instead of inside

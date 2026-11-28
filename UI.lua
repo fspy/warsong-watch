@@ -879,7 +879,10 @@ function UI:BuildEntryDialog()
 	makeBackdrop(dialog)
 	dialog:Hide()
 	self.dialog = dialog
-	tinsert(UISpecialFrames, "WarsongWatchEntryDialog")
+	-- Deliberately NOT in UISpecialFrames: CloseSpecialWindows() reads the named
+	-- global from inside securecall (taint.log: UIParentPanelManager:1109), and a
+	-- frame we created taints that read. ESC closes the dialog from its edit
+	-- boxes instead (see the end of this function).
 
 	local close = CreateFrame("Button", nil, dialog, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -6, -6)
@@ -940,6 +943,14 @@ function UI:BuildEntryDialog()
 		UI:RemoveFromDialog()
 	end)
 	dialog.remove:SetPoint("BOTTOMLEFT", 20, 18)
+
+	-- ESC closes the dialog while any of its boxes has focus.
+	for _, box in ipairs({ dialog.nameBox, dialog.guildBox, dialog.noteBox }) do
+		box:SetScript("OnEscapePressed", function(self)
+			self:ClearFocus()
+			dialog:Hide()
+		end)
+	end
 end
 
 function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
