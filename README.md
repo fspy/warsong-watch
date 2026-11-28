@@ -89,32 +89,26 @@ Local workflow:
   manual in-game test.
 - `scripts/uninstall.sh [AddOns path]` — remove that copy before WoWUp installs
   or updates.
-- `scripts/package.sh [tag]` — build `dist/WarsongWatch-<tag>-forever.zip` and
-  `dist/release.json`. The tag defaults to the TOC version; `0.3.0-beta.2`
-  works for a beta.
+- `scripts/package.sh [version]` — build `dist/WarsongWatch-<version>-forever.zip`
+  and `dist/release.json`. The version defaults to the TOC version and must
+  match it.
 - `scripts/serve.sh [port]` — serve `dist/` for a local “Install from URL”.
 
 WoWUp:
 
-- **Stable**: Addons → Install from URL → `https://github.com/fspy/warsong-watch`;
-  it picks the latest stable tagged release.
-- **Beta**: WoWUp's GitHub provider uses the client-wide default channel and
-  ignores prereleases on Stable. Change WoWUp's default channel to Beta, or
-  install the beta zip from the release page / local serve URL (direct zip
-  installs do not update).
+- Addons → Install from URL → `https://github.com/fspy/warsong-watch`; it picks
+  the newest tagged release.
 - Remove a `deploy.sh` copy with `uninstall.sh` before letting WoWUp manage the
   addon; otherwise WoWUp sees an unmatched manual install.
+- Every tag is a normal/latest release. There is no separate GitHub beta channel
+  (WoWUp's GitHub provider has no per-addon channels); the `0.x` line is the
+  testing line.
 
-**WoWUp channel labels (GitHub sources).** WoWUp takes the addon's channel from
-the client-wide default channel (`installation.defaultAddonChannelType`) and
-disables per-addon channel changes for GitHub. A stable release can therefore be
-labelled “Beta” if the default channel was switched to Beta to see a prerelease.
-Set the default back to **Stable** and reinstall/refresh the addon; the release
-itself carries `prerelease: false`. For true per-addon channels, publish to
-Wago or CurseForge. If your WoWUp build exposes no installation-wide default
-channel selector either, GitHub prereleases cannot be selected at all: use the
-direct beta zip / local `scripts/serve.sh` URL, or move beta distribution to
-Wago/CurseForge where channels are per addon.
+## Versioning
+
+Everything below `v1.0.0` is the testing line. Tags are pushed as normal
+releases and become the latest version everyone on WoWUp receives; testers just
+update from the repo. `v1.0.0` marks the first stable release.
 
 CI runs on every push and pull request:
 
@@ -124,30 +118,17 @@ CI runs on every push and pull request:
 
 ## Releasing
 
-Releases are tag-driven; the TOC carries the base version.
-
-**Stable**
+Releases are tag-driven; every tag is published as a normal/latest release.
 
 ```
 git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-**Beta (testers)**
-
-```
-git tag vX.Y.Z-beta.1
-git push origin vX.Y.Z-beta.1
-```
-
-A tag containing `-` is published as a **prerelease** and is not marked latest.
-In WoWUp, switch the addon channel to **Beta** to see it; stable users stay on
-the last `vX.Y.Z` release.
-
-The workflow checks that the tag's base (`X.Y.Z`) matches `## Version:` in the
-TOC, builds `WarsongWatch-<tag>-forever.zip` containing `WarsongWatch/`, writes
-the matching `release.json`, and attaches only those two assets. The beta zip
-name includes `-beta.N`, so WoWUp sees it as a distinct version.
+The workflow checks that the tag matches `## Version:` in the TOC, builds
+`WarsongWatch-<version>-forever.zip` containing `WarsongWatch/`, writes the
+matching `release.json`, and attaches only those two assets. No prereleases,
+no channel switching.
 
 ## License
 

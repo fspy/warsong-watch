@@ -21,20 +21,14 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
           toc=$(sed -n 's/^## Version: //p' WarsongWatch.toc | tr -d '\r')
-          base="${tag%%-*}"
-          echo "tag=$tag base=$base toc=$toc"
-          if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "Tag must be vX.Y.Z or vX.Y.Z-beta.N"
+          echo "tag=$tag toc=$toc"
+          if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag must be vX.Y.Z"
             exit 1
           fi
-          if [ "$base" != "$toc" ]; then
-            echo "Tag base v$base does not match the TOC version $toc"
+          if [ "$tag" != "$toc" ]; then
+            echo "Tag v$tag does not match the TOC version $toc"
             exit 1
-          fi
-          if [[ "$tag" == *-* ]]; then
-            echo "PRERELEASE=true" >> "$GITHUB_ENV"
-          else
-            echo "PRERELEASE=false" >> "$GITHUB_ENV"
           fi
 
       - name: Test
@@ -99,5 +93,5 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false
-          prerelease: ${{ env.PRERELEASE == 'true' }}
-          make_latest: ${{ env.PRERELEASE == 'true' && 'false' || 'true' }}
+          prerelease: false
+          make_latest: true

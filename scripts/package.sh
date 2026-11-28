@@ -6,15 +6,14 @@ cd "$ROOT"
 
 tocVersion=$(sed -n 's/^## Version: //p' WarsongWatch.toc | tr -d '\r')
 tag="${1:-$tocVersion}"
-base="${tag%%-*}"
 interface=$(sed -n 's/^## Interface: //p' WarsongWatch.toc | tr -d '\r' | cut -d, -f1 | tr -d ' ')
 
-if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-	echo "Tag must be X.Y.Z or X.Y.Z-beta.N" >&2
+if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	echo "Version must be X.Y.Z" >&2
 	exit 1
 fi
-if [ "$base" != "$tocVersion" ]; then
-	echo "Tag base $base does not match TOC version $tocVersion" >&2
+if [ "$tag" != "$tocVersion" ]; then
+	echo "Version $tag does not match TOC version $tocVersion" >&2
 	exit 1
 fi
 
