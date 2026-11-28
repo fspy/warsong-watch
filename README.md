@@ -105,6 +105,14 @@ WoWUp:
 - Remove a `deploy.sh` copy with `uninstall.sh` before letting WoWUp manage the
   addon; otherwise WoWUp sees an unmatched manual install.
 
+**WoWUp channel labels (GitHub sources).** WoWUp takes the addon's channel from
+the client-wide default channel (`installation.defaultAddonChannelType`) and
+disables per-addon channel changes for GitHub. A stable release can therefore be
+labelled “Beta” if the default channel was switched to Beta to see a prerelease.
+Set the default back to **Stable** and reinstall/refresh the addon; the release
+itself carries `prerelease: false`. For true per-addon channels, publish to
+Wago or CurseForge.
+
 CI runs on every push and pull request:
 
 - `luac5.1 -p` on every Lua file
