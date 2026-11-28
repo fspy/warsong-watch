@@ -483,7 +483,8 @@ function UI:RefreshKOS()
 		end
 		row.reasons:SetText(shown)
 		local where = NS:LocationName(entry)
-		local meta = ("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt))
+		local addedAt = entry.addedAt or entry.changed
+		local meta = ("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(addedAt))
 		if where then
 			meta = meta .. " · " .. where
 		end
@@ -516,7 +517,7 @@ function UI:RefreshKOS()
 		if entry.note then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = entry.note, color = { 0.85, 0.8, 0.6 } }
 		end
-		row.tooltipLines[#row.tooltipLines + 1] = { text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)) }
+		row.tooltipLines[#row.tooltipLines + 1] = { text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)) }
 		local where = NS:LocationName(entry)
 		if where then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. where, color = { 0.7, 0.7, 0.7 } }
@@ -665,11 +666,11 @@ function UI:RefreshGuilds()
 		row.name:SetTextColor(1, 0.82, 0)
 		local labels = NS.ReasonLabels(entry.reasons or {})
 		row.reasons:SetText(#labels > 0 and table.concat(labels, ", ") or "")
-		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)))
+		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)))
 
 		row.tooltipLines = {
 			{ text = entry.name or item.key, color = { 1, 0.82, 0 } },
-			{ text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)) },
+			{ text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)) },
 		}
 		if #labels > 0 then
 			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(labels, ", ") }

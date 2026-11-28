@@ -351,6 +351,7 @@ function Sync:BuildRecord(kind, key)
 		"r=" .. encodeReasons(entry.reasons or {}),
 		"s=" .. to36(entry.seq or 0),
 		"t=" .. to36(entry.changed or NS:Now()),
+		"a=" .. to36(entry.addedAt or entry.changed or NS:Now()),
 	}
 	if entry.addedBy and entry.addedBy ~= author then
 		fields[#fields + 1] = "b=" .. escape(entry.addedBy)
@@ -393,6 +394,7 @@ local function parseRecord(text)
 		reasons = decodeReasons(fields.r),
 		seq = from36(fields.s) or 0,
 		changed = from36(fields.t) or 0,
+		addedAt = fields.a and from36(fields.a) or nil,
 		addedBy = fields.b and unescape(fields.b) or nil,
 		guild = fields.g and unescape(fields.g) or nil,
 		class = fields.c and unescape(fields.c) or nil,
@@ -409,6 +411,9 @@ local function parseRecord(text)
 	end
 	if record.map and (record.map < 1 or record.map > 10000000) then
 		record.map = nil
+	end
+	if record.addedAt and (record.addedAt <= 0 or record.addedAt > NS:Now() + 300) then
+		record.addedAt = nil
 	end
 	if record.name == "" or #record.name > 64 then
 		return nil
@@ -654,6 +659,11 @@ function Sync:Apply(kind, author, text)
 	entry.author = author
 	entry.seq = record.seq
 	entry.changed = record.changed
+	if record.addedAt then
+		entry.addedAt = record.addedAt
+	elseif not entry.addedAt then
+		entry.addedAt = record.changed
+	end
 	entry.reasons = record.reasons
 	entry.addedBy = record.addedBy or entry.addedBy or author
 	entry.deleted = record.deleted or nil

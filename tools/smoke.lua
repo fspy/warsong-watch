@@ -273,7 +273,7 @@ end
 
 local prefix = NS.PREFIXES[1]
 local t = b36(1700000000)
-NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s|c=MAGE|l=1o|m=" .. b36(1420)):format(t), "GUILD", "Peer One")
+NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s|c=MAGE|l=1o|m=" .. b36(1420) .. "|a=" .. b36(1699999000)):format(t), "GUILD", "Peer One")
 local remote = NS:KOSEntry("Remote Person")
 assert(remote, "remote record not created")
 assert(remote.reasons.ganker, "remote reason missing")
@@ -281,7 +281,8 @@ assert(remote.addedBy == "Peer One", "remote addedBy missing")
 assert(remote.class == "MAGE" and remote.level == 60, "remote class/level missing")
 assert(remote.map == 1420, "remote map missing")
 assert(NS:MapName(remote.map) == "Tanaris", "map name")
-print("remote", remote.addedBy, remote.reasons.ganker, remote.class, remote.level, NS:MapName(remote.map))
+assert(remote.addedAt == 1699999000, "remote addedAt missing")
+print("remote", remote.addedBy, remote.reasons.ganker, remote.class, remote.level, NS:MapName(remote.map), NS:TimeAgo(remote.addedAt))
 
 NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=2|t=%s|d=1"):format(b36(1700000001)), "GUILD", "Peer One")
 assert(remote.deleted, "tombstone not applied")
@@ -302,6 +303,7 @@ NS:SaveKOS("Local Person", nil, { ganker = true }, "note", "PRIEST", 42)
 assert(#NS.Sync.outbox + #NS.Sync.bulk > 0, "local change not queued")
 local localEntry = NS:KOSEntry("Local Person")
 assert(localEntry.class == "PRIEST" and localEntry.level == 42, "local class/level missing")
+assert(localEntry.addedAt and localEntry.addedAt > 0, "local addedAt missing")
 print("queued local change", #NS.Sync.outbox + #NS.Sync.bulk, localEntry.class, localEntry.level)
 
 NS.Sync:SetPeers("Peer One, Peer Two")

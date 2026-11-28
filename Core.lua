@@ -211,7 +211,7 @@ function NS:AddKOS(name, reasonKey, note, classFile, guild, level)
 	if not entry then
 		entry = {
 			addedBy = NS:PlayerFullName() or "?",
-			addedAt = time(),
+			addedAt = NS:Now(),
 		}
 		NS.db.kos[name] = entry
 	end
@@ -317,7 +317,7 @@ function NS:AddGuild(name, reasonKey)
 		entry = {
 			name = display,
 			addedBy = NS:PlayerFullName() or "?",
-			addedAt = time(),
+			addedAt = NS:Now(),
 		}
 		NS.db.guilds[key] = entry
 	end

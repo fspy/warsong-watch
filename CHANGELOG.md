@@ -10,6 +10,8 @@
 - Four message prefixes for broadcast (40 burst, then ~4/s); whispers for peers.
 - No channel and no default channel name; guild sync pauses outside the pinned guild.
 - Sync tab: on/off, sync guild, mode, peers, status, sync now; 1 s status refresh.
+- Added-at timestamps travel with records (`a=`), so synced rows show how long
+  ago the player was added; older records fall back to the last change time.
 - Player class and level captured from the target, shown in the list/tooltip and
   carried in sync records (validated on receipt; secret values skipped).
 - KOS entries record the location where they were added: mapID when the client
