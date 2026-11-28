@@ -12,6 +12,8 @@
 - Sync tab: on/off, sync guild, mode, peers, status, sync now; 1 s status refresh.
 - Player class and level captured from the target, shown in the list/tooltip and
   carried in sync records (validated on receipt; secret values skipped).
+- KOS entries record the map where they were added, resolved locally for display
+  and synced as `m=` (shown in the row meta, tooltip and edit dialog).
 
 
 ## 0.1.0

@@ -206,12 +206,17 @@ function NS:AddKOS(name, reasonKey, note, classFile, guild, level)
 		return nil, "Enter a character name."
 	end
 	local entry = NS.db.kos[name]
+	local isNew = entry == nil
+	local wasDeleted = entry ~= nil and entry.deleted == true
 	if not entry then
 		entry = {
 			addedBy = NS:PlayerFullName() or "?",
 			addedAt = time(),
 		}
 		NS.db.kos[name] = entry
+	end
+	if isNew or wasDeleted then
+		entry.map = NS:CurrentMapID()
 	end
 	entry.deleted = nil
 	entry.reasons = entry.reasons or {}
@@ -452,6 +457,31 @@ function NS:UnitLevelSafe(unit)
 		return nil
 	end
 	return level
+end
+
+function NS:CurrentMapID()
+	if C_Map and C_Map.GetBestMapForUnit then
+		local ok, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+		if ok and type(mapID) == "number" and mapID > 0 then
+			if not (issecretvalue and issecretvalue(mapID)) then
+				return mapID
+			end
+		end
+	end
+	return nil
+end
+
+function NS:MapName(mapID)
+	if type(mapID) ~= "number" or mapID <= 0 then
+		return nil
+	end
+	if C_Map and C_Map.GetMapInfo then
+		local ok, info = pcall(C_Map.GetMapInfo, mapID)
+		if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
+			return info.name
+		end
+	end
+	return nil
 end
 
 function NS:TimeAgo(stamp)

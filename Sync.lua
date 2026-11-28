@@ -402,6 +402,9 @@ local function parseRecord(text)
 	if record.level and (record.level < 1 or record.level > 255) then
 		record.level = nil
 	end
+	if record.map and (record.map < 1 or record.map > 10000000) then
+		record.map = nil
+	end
 	if record.name == "" or #record.name > 64 then
 		return nil
 	end

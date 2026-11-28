@@ -105,6 +105,10 @@ function UnitName(unit) return "Mage", "Spy" end
 UnitNameUnmodified = function(unit) return "Mage", "Spy" end
 function UnitClass(unit) return "Mage", "MAGE" end
 function UnitLevel(unit) return 60 end
+C_Map = {
+	GetBestMapForUnit = function() return 1420 end,
+	GetMapInfo = function(id) return { name = "Tanaris", mapID = id } end,
+}
 function GetGuildInfo(unit) return "Warsong Legacy" end
 function UnitGUID(unit) return "Player-1" end
 
@@ -267,13 +271,15 @@ end
 
 local prefix = NS.PREFIXES[1]
 local t = b36(1700000000)
-NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s|c=MAGE|l=1o"):format(t), "GUILD", "Peer One")
+NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=1|t=%s|c=MAGE|l=1o|m=" .. b36(1420)):format(t), "GUILD", "Peer One")
 local remote = NS:KOSEntry("Remote Person")
 assert(remote, "remote record not created")
 assert(remote.reasons.ganker, "remote reason missing")
 assert(remote.addedBy == "Peer One", "remote addedBy missing")
 assert(remote.class == "MAGE" and remote.level == 60, "remote class/level missing")
-print("remote", remote.addedBy, remote.reasons.ganker, remote.class, remote.level)
+assert(remote.map == 1420, "remote map missing")
+assert(NS:MapName(remote.map) == "Tanaris", "map name")
+print("remote", remote.addedBy, remote.reasons.ganker, remote.class, remote.level, NS:MapName(remote.map))
 
 NS.Sync:Receive(prefix, ("W1|R|P|Peer One|n=Remote Person|r=0001|s=2|t=%s|d=1"):format(b36(1700000001)), "GUILD", "Peer One")
 assert(remote.deleted, "tombstone not applied")
