@@ -216,7 +216,14 @@ function NS:AddKOS(name, reasonKey, note, classFile, guild, level)
 		NS.db.kos[name] = entry
 	end
 	if isNew or wasDeleted then
-		entry.map = NS:CurrentMapID()
+		local mapID = NS:CurrentMapID()
+		if mapID and NS:MapName(mapID) then
+			entry.map = mapID
+			entry.zone = nil
+		else
+			entry.map = nil
+			entry.zone = NS:CurrentZoneName()
+		end
 	end
 	entry.deleted = nil
 	entry.reasons = entry.reasons or {}
@@ -482,6 +489,45 @@ function NS:MapName(mapID)
 		end
 	end
 	return nil
+end
+
+function NS:CurrentZoneName()
+	local name
+	if GetRealZoneText then
+		local ok, value = pcall(GetRealZoneText)
+		if ok and type(value) == "string" and value ~= "" then
+			name = value
+		end
+	end
+	if not name and GetInstanceInfo then
+		local ok, instanceName = pcall(GetInstanceInfo)
+		if ok and type(instanceName) == "string" and instanceName ~= "" then
+			name = instanceName
+		end
+	end
+	if not name and GetZoneText then
+		local ok, value = pcall(GetZoneText)
+		if ok and type(value) == "string" and value ~= "" then
+			name = value
+		end
+	end
+	if not name and GetSubZoneText then
+		local ok, value = pcall(GetSubZoneText)
+		if ok and type(value) == "string" and value ~= "" then
+			name = value
+		end
+	end
+	if issecretvalue and issecretvalue(name) then
+		return nil
+	end
+	return name
+end
+
+function NS:LocationName(entry)
+	if not entry then
+		return nil
+	end
+	return NS:MapName(entry.map) or entry.zone
 end
 
 function NS:TimeAgo(stamp)

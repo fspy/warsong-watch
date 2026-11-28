@@ -367,8 +367,12 @@ function Sync:BuildRecord(kind, key)
 	if kind == "P" and entry.level then
 		fields[#fields + 1] = "l=" .. to36(entry.level)
 	end
-	if entry.map then
-		fields[#fields + 1] = "m=" .. to36(entry.map)
+	if kind == "P" then
+		if entry.map then
+			fields[#fields + 1] = "m=" .. to36(entry.map)
+		elseif entry.zone then
+			fields[#fields + 1] = "z=" .. escape(entry.zone)
+		end
 	end
 	return table.concat(fields, "|"), author
 end
@@ -393,6 +397,7 @@ local function parseRecord(text)
 		guild = fields.g and unescape(fields.g) or nil,
 		class = fields.c and unescape(fields.c) or nil,
 		level = fields.l and from36(fields.l) or nil,
+		zone = fields.z and unescape(fields.z) or nil,
 		deleted = fields.d == "1",
 		map = fields.m and from36(fields.m) or nil,
 	}
@@ -413,6 +418,9 @@ local function parseRecord(text)
 	end
 	if record.guild and #record.guild > 64 then
 		record.guild = nil
+	end
+	if record.zone and (record.zone == "" or #record.zone > 64) then
+		record.zone = nil
 	end
 	return record
 end
@@ -656,6 +664,9 @@ function Sync:Apply(kind, author, text)
 		end
 		if record.level then
 			entry.level = record.level
+		end
+		if record.zone then
+			entry.zone = record.zone
 		end
 	end
 	if record.map then

@@ -109,6 +109,8 @@ C_Map = {
 	GetBestMapForUnit = function() return 1420 end,
 	GetMapInfo = function(id) return { name = "Tanaris", mapID = id } end,
 }
+function GetRealZoneText() return "Tanaris" end
+function GetInstanceInfo() return "The Deadmines" end
 function GetGuildInfo(unit) return "Warsong Legacy" end
 function UnitGUID(unit) return "Player-1" end
 
@@ -307,3 +309,16 @@ assert(NS.Sync:PeerCount() == 2, "peer parsing")
 print("peers", NS.Sync:PeersText())
 
 print("OK3")
+
+print("=== DUNGEON LOCATION ===")
+local oldMap = C_Map.GetBestMapForUnit
+C_Map.GetBestMapForUnit = function() return nil end
+GetRealZoneText = function() return "The Deadmines" end
+NS:AddKOS("Dungeon Person", "ganker")
+local dungeon = NS:KOSEntry("Dungeon Person")
+assert(dungeon.map == nil and dungeon.zone == "The Deadmines", "dungeon zone missing")
+assert(NS:LocationName(dungeon) == "The Deadmines", "dungeon location name")
+print("dungeon", dungeon.zone, NS:LocationName(dungeon))
+C_Map.GetBestMapForUnit = oldMap
+GetRealZoneText = function() return "Tanaris" end
+print("OK4")

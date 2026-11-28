@@ -482,7 +482,7 @@ function UI:RefreshKOS()
 			shown = shown .. (" +%d"):format(#labels - 2)
 		end
 		row.reasons:SetText(shown)
-		local where = NS:MapName(entry.map)
+		local where = NS:LocationName(entry)
 		local meta = ("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt))
 		if where then
 			meta = meta .. " · " .. where
@@ -517,8 +517,9 @@ function UI:RefreshKOS()
 			row.tooltipLines[#row.tooltipLines + 1] = { text = entry.note, color = { 0.85, 0.8, 0.6 } }
 		end
 		row.tooltipLines[#row.tooltipLines + 1] = { text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt)) }
-		if NS:MapName(entry.map) then
-			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. NS:MapName(entry.map), color = { 0.7, 0.7, 0.7 } }
+		local where = NS:LocationName(entry)
+		if where then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. where, color = { 0.7, 0.7, 0.7 } }
 		end
 		row.tooltipLines[#row.tooltipLines + 1] = { text = "Click to edit  ·  Right-click to remove", color = { 0.6, 0.6, 0.6 } }
 
@@ -874,7 +875,7 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level)
 		if className then
 			parts[#parts + 1] = className
 		end
-		local where = entry and NS:MapName(entry.map)
+		local where = entry and NS:LocationName(entry)
 		if where then
 			parts[#parts + 1] = where
 		end
