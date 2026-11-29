@@ -375,13 +375,27 @@ function Sync:BuildRecord(kind, key)
 			fields[#fields + 1] = "z=" .. escape(entry.zone)
 		end
 	end
+	if entry.lastSeen then
+		fields[#fields + 1] = "ls=" .. to36(entry.lastSeen)
+	end
+	if entry.seenBy then
+		fields[#fields + 1] = "lb=" .. escape(entry.seenBy)
+	end
+	if entry.seenMap then
+		fields[#fields + 1] = "sm=" .. to36(entry.seenMap)
+	elseif entry.seenZone then
+		fields[#fields + 1] = "sz=" .. escape(entry.seenZone)
+	end
+	if kind == "G" and entry.lastMember then
+		fields[#fields + 1] = "mem=" .. escape(entry.lastMember)
+	end
 	return table.concat(fields, "|"), author
 end
 
 local function parseRecord(text)
 	local fields = {}
 	for part in tostring(text or ""):gmatch("[^|]+") do
-		local key, value = part:match("^(%a)=(.*)$")
+		local key, value = part:match("^(%a+)=(.*)$")
 		if key then
 			fields[key] = value
 		end
@@ -402,6 +416,11 @@ local function parseRecord(text)
 		zone = fields.z and unescape(fields.z) or nil,
 		deleted = fields.d == "1",
 		map = fields.m and from36(fields.m) or nil,
+		lastSeen = fields.ls and from36(fields.ls) or nil,
+		seenBy = fields.lb and unescape(fields.lb) or nil,
+		seenMap = fields.sm and from36(fields.sm) or nil,
+		seenZone = fields.sz and unescape(fields.sz) or nil,
+		lastMember = fields.mem and unescape(fields.mem) or nil,
 	}
 	if record.class and (not RAID_CLASS_COLORS or not RAID_CLASS_COLORS[record.class]) then
 		record.class = nil
@@ -411,6 +430,12 @@ local function parseRecord(text)
 	end
 	if record.map and (record.map < 1 or record.map > 10000000) then
 		record.map = nil
+	end
+	if record.seenMap and (record.seenMap < 1 or record.seenMap > 10000000) then
+		record.seenMap = nil
+	end
+	if record.lastSeen and (record.lastSeen <= 0 or record.lastSeen > NS:Now() + 300) then
+		record.lastSeen = nil
 	end
 	if record.addedAt and (record.addedAt <= 0 or record.addedAt > NS:Now() + 300) then
 		record.addedAt = nil
@@ -426,6 +451,69 @@ local function parseRecord(text)
 	end
 	if record.zone and (record.zone == "" or #record.zone > 64) then
 		record.zone = nil
+	end
+	if record.seenBy and (record.seenBy == "" or #record.seenBy > 64) then
+		record.seenBy = nil
+	end
+	if record.seenZone and (record.seenZone == "" or #record.seenZone > 64) then
+		record.seenZone = nil
+	end
+	if record.lastMember and (record.lastMember == "" or #record.lastMember > 64) then
+		record.lastMember = nil
+	end
+	return record
+end
+
+-- Observations are small, merge-only sightings. They deliberately carry no
+-- reasons, seq or adder: they update when and where a name was last seen.
+local function parseObservation(text)
+	local fields = {}
+	for part in tostring(text or ""):gmatch("[^|]+") do
+		local key, value = part:match("^(%a+)=(.*)$")
+		if key then
+			fields[key] = value
+		end
+	end
+	if not fields.n or not fields.t then
+		return nil
+	end
+	local record = {
+		name = unescape(fields.n),
+		lastSeen = from36(fields.t),
+		seenBy = fields.b and unescape(fields.b) or nil,
+		guild = fields.g and unescape(fields.g) or nil,
+		class = fields.c and unescape(fields.c) or nil,
+		level = fields.l and from36(fields.l) or nil,
+		seenMap = fields.m and from36(fields.m) or nil,
+		seenZone = fields.z and unescape(fields.z) or nil,
+		lastMember = fields.mem and unescape(fields.mem) or nil,
+	}
+	if record.name == "" or #record.name > 64 then
+		return nil
+	end
+	if not record.lastSeen or record.lastSeen <= 0 or record.lastSeen > NS:Now() + 300 then
+		return nil
+	end
+	if record.class and (not RAID_CLASS_COLORS or not RAID_CLASS_COLORS[record.class]) then
+		record.class = nil
+	end
+	if record.level and (record.level < 1 or record.level > 255) then
+		record.level = nil
+	end
+	if record.seenMap and (record.seenMap < 1 or record.seenMap > 10000000) then
+		record.seenMap = nil
+	end
+	if record.seenBy and (record.seenBy == "" or #record.seenBy > 64) then
+		record.seenBy = nil
+	end
+	if record.guild and (record.guild == "" or #record.guild > 64) then
+		record.guild = nil
+	end
+	if record.seenZone and (record.seenZone == "" or #record.seenZone > 64) then
+		record.seenZone = nil
+	end
+	if record.lastMember and (record.lastMember == "" or #record.lastMember > 64) then
+		record.lastMember = nil
 	end
 	return record
 end
@@ -450,6 +538,75 @@ function Sync:QueueRecord(kind, key)
 			self:Enqueue("WHISPER", peer, message, 1)
 		end
 	end
+end
+
+-- A sighting is smaller than an edit and may be sent often, so it travels as
+-- its own merge-only operation. Receivers only move last-seen forward.
+function Sync:QueueObservation(kind, key)
+	if not self:Enabled() then
+		return
+	end
+	local fields, name, observer
+	if kind == "P" then
+		local entry = NS:KOSEntry(key)
+		if not entry or entry.deleted or not entry.lastSeen then
+			return
+		end
+		name = key
+		observer = NS:PlayerFullName() or entry.seenBy or "?"
+		fields = {
+			"n=" .. escape(name),
+			"t=" .. to36(entry.lastSeen),
+			"b=" .. escape(observer),
+		}
+		if entry.seenMap then
+			fields[#fields + 1] = "m=" .. to36(entry.seenMap)
+		elseif entry.seenZone then
+			fields[#fields + 1] = "z=" .. escape(entry.seenZone)
+		end
+		if entry.guild and entry.guild ~= "" then
+			fields[#fields + 1] = "g=" .. escape(entry.guild)
+		end
+		if entry.class then
+			fields[#fields + 1] = "c=" .. escape(entry.class)
+		end
+		if entry.level then
+			fields[#fields + 1] = "l=" .. to36(entry.level)
+		end
+	else
+		local entry = NS:GuildEntry(key)
+		if not entry or entry.deleted or not entry.lastSeen then
+			return
+		end
+		name = entry.name or key
+		observer = NS:PlayerFullName() or entry.seenBy or "?"
+		fields = {
+			"n=" .. escape(name),
+			"t=" .. to36(entry.lastSeen),
+			"b=" .. escape(observer),
+		}
+		if entry.lastMember then
+			fields[#fields + 1] = "mem=" .. escape(entry.lastMember)
+		end
+		if entry.seenMap then
+			fields[#fields + 1] = "m=" .. to36(entry.seenMap)
+		elseif entry.seenZone then
+			fields[#fields + 1] = "z=" .. escape(entry.seenZone)
+		end
+	end
+	local message = ("W1|O|%s|%s|%s"):format(kind, escape(observer), table.concat(fields, "|"))
+	if #message > MAX_MESSAGE then
+		return
+	end
+	local chatType = self:ActiveChatType()
+	if chatType then
+		self:Enqueue(chatType, nil, message, 2)
+	else
+		for peer in pairs(self:Peers()) do
+			self:Enqueue("WHISPER", peer, message, 2)
+		end
+	end
+	self.stats.observedSent = (self.stats.observedSent or 0) + 1
 end
 
 function Sync:SendHello(force)
@@ -497,7 +654,9 @@ function Sync:SendDiff(target, since)
 		if not entry then
 			return
 		end
-		local changed = entry.changed or 0
+		-- A sighting is worth catching up too, even though it does not bump the
+		-- edit timestamp: use the newest of the two for the diff cutoff.
+		local changed = math.max(entry.changed or 0, entry.lastSeen or 0)
 		if changed <= (since or 0) then
 			return
 		end
@@ -652,6 +811,31 @@ function Sync:Apply(kind, author, text)
 		end
 	end
 
+	-- Seen data is merge-only and independent of the edit ordering below: a
+	-- sighting that arrives after a newer edit must still move last-seen ahead.
+	if not record.deleted then
+		if record.lastSeen and record.lastSeen >= (entry.lastSeen or 0) then
+			entry.lastSeen = record.lastSeen
+			entry.seenBy = record.seenBy or entry.seenBy
+			if kind == "P" then
+				if record.seenMap then
+					entry.seenMap = record.seenMap
+					entry.seenZone = nil
+				elseif record.seenZone then
+					entry.seenZone = record.seenZone
+					entry.seenMap = nil
+				end
+			elseif record.lastMember then
+				entry.lastMember = record.lastMember
+			end
+		end
+		if kind == "P" then
+			NS:UpdateSeenFromRecord(record, record.seenBy or author)
+		elseif record.lastMember and not entry.lastMember then
+			entry.lastMember = record.lastMember
+		end
+	end
+
 	if entry.author == author and (entry.seq or -1) >= record.seq then
 		if entry.author == author and entry.seq == record.seq then
 			entry.reasons = entry.reasons or {}
@@ -684,11 +868,16 @@ function Sync:Apply(kind, author, text)
 	entry.addedBy = record.addedBy or entry.addedBy or author
 	entry.deleted = record.deleted or nil
 	if kind == "P" then
-		entry.guild = record.guild or entry.guild
-		if record.class then
+		-- An older edit that predates our newest sighting must not put a stale
+		-- guild/class/level back over what the sighting learned.
+		local staleSighting = entry.lastSeen and (record.lastSeen or 0) < entry.lastSeen
+		if record.guild and (not staleSighting or not entry.guild) then
+			entry.guild = record.guild
+		end
+		if record.class and (not staleSighting or not entry.class) then
 			entry.class = record.class
 		end
-		if record.level then
+		if record.level and (not staleSighting or not entry.level) then
 			entry.level = record.level
 		end
 		if record.zone then
@@ -698,9 +887,90 @@ function Sync:Apply(kind, author, text)
 	if record.map then
 		entry.map = record.map
 	end
+	if kind == "G" and record.lastMember
+		and (not entry.lastSeen or (record.lastSeen and record.lastSeen >= entry.lastSeen)) then
+		entry.lastMember = record.lastMember
+	end
 
 	NS.db.sync.lastSync = math.max(NS.db.sync.lastSync or 0, record.changed)
 	self.stats.received = self.stats.received + 1
+	self.dirty = true
+	return true
+end
+
+function Sync:ApplyObservation(kind, author, text, sender)
+	if kind ~= "P" and kind ~= "G" then
+		return false
+	end
+	author = unescape(author or "")
+	if author == "" then
+		author = tostring(sender or "")
+	end
+	local record = parseObservation(text)
+	if not record then
+		return false
+	end
+	local observer = record.seenBy or author or sender or "?"
+
+	if kind == "P" then
+		local entry = NS.db.kos[record.name]
+		if entry and not entry.deleted then
+			local newer = not entry.lastSeen or record.lastSeen >= entry.lastSeen
+			if newer then
+				entry.lastSeen = math.max(entry.lastSeen or 0, record.lastSeen)
+				entry.seenBy = observer
+				if record.seenMap then
+					entry.seenMap = record.seenMap
+					entry.seenZone = nil
+				elseif record.seenZone then
+					entry.seenZone = record.seenZone
+					entry.seenMap = nil
+				end
+			end
+			if newer then
+				if record.guild then
+					entry.guild = record.guild
+				end
+				if record.class then
+					entry.class = record.class
+				end
+				if record.level then
+					entry.level = record.level
+				end
+			end
+		end
+		NS:UpdateSeenFromRecord(record, observer)
+	else
+		local entry = NS.db.guilds[record.name:lower()]
+		if entry and not entry.deleted then
+			if not entry.lastSeen or record.lastSeen >= entry.lastSeen then
+				entry.lastSeen = math.max(entry.lastSeen or 0, record.lastSeen)
+				entry.seenBy = observer
+				if record.lastMember then
+					entry.lastMember = record.lastMember
+				end
+				if record.seenMap then
+					entry.seenMap = record.seenMap
+					entry.seenZone = nil
+				elseif record.seenZone then
+					entry.seenZone = record.seenZone
+					entry.seenMap = nil
+				end
+			end
+		end
+		if record.lastMember then
+			NS:UpdateSeenFromRecord({
+				name = record.lastMember,
+				lastSeen = record.lastSeen,
+				seenBy = observer,
+				seenMap = record.seenMap,
+				seenZone = record.seenZone,
+				guild = record.name,
+			}, observer)
+		end
+	end
+
+	self.stats.observed = (self.stats.observed or 0) + 1
 	self.dirty = true
 	return true
 end
@@ -755,6 +1025,14 @@ function Sync:ProcessMessage(message, sender)
 			self:Apply(kind, author, record)
 		end
 		self.dirty = true
+		return
+	end
+
+	if operation == "O" then
+		local kind, author, record = rest:match("^([PG])|([^|]*)|(.*)$")
+		if kind and author and record then
+			self:ApplyObservation(kind, author, record, sender)
+		end
 		return
 	end
 
@@ -892,8 +1170,10 @@ end
 function Sync:FlushDirty()
 	if self.dirty then
 		self.dirty = false
-		if NS.UI then
+		if NS.UI and NS.UI.frame and NS.UI.frame:IsShown() then
 			NS.UI:Refresh()
+		elseif NS.Enemies and NS.Enemies.frame and NS.Enemies.frame:IsShown() then
+			NS.Enemies:Refresh()
 		end
 	end
 end
@@ -927,7 +1207,7 @@ function Sync:Initialize()
 	self.cursor = 1
 	self.peers = {}
 	self.helloReplyAt = {}
-	self.stats = { sent = 0, received = 0, errors = 0, offline = 0 }
+	self.stats = { sent = 0, received = 0, errors = 0, offline = 0, observed = 0, observedSent = 0 }
 	self.nextWhisperAt = 0
 	self:UpgradeRecords()
 

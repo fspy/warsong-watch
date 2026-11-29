@@ -4,6 +4,25 @@ local ADDON, NS = ...
 local Options = {}
 NS.Options = Options
 
+local ALERT_KINDS = {
+	{ key = "kos", label = "Kill on Sight" },
+	{ key = "guild", label = "Watched guild" },
+	{ key = "enemy", label = "Any enemy" },
+	{ key = "stealth", label = "Stealth" },
+	{ key = "targeting", label = "Targeting you" },
+}
+
+local ANNOUNCE_MODES = { "kos", "all", "off" }
+local ANNOUNCE_LABELS = {
+	kos = "KOS only",
+	all = "All enemies",
+	off = "Off",
+}
+
+local function trim(text)
+	return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 function Options:Initialize()
 	if self.panel then
 		return
@@ -19,59 +38,198 @@ function Options:Initialize()
 
 	local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-	subtitle:SetText("Kill-on-sight list and encounter tracking for Warsong Legacy.")
+	subtitle:SetText("Kill-on-sight list, encounters, alerts and live sync for Warsong Legacy.")
 	subtitle:SetTextColor(0.7, 0.7, 0.7)
-
-	local minimap = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
-	minimap:SetPoint("TOPLEFT", 16, -60)
-	if not minimap.Text then
-		minimap.Text = minimap:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		minimap.Text:SetPoint("LEFT", minimap, "RIGHT", 4, 0)
-	end
-	minimap.Text:SetText("Show minimap button")
-	minimap:SetChecked(NS.db.options.minimap ~= false)
-	minimap:SetScript("OnClick", function(self)
-		NS.db.options.minimap = self:GetChecked() and true or false
-		if NS.Minimap then
-			NS.Minimap:UpdateVisibility()
-		end
-	end)
-
-	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-	open:SetSize(180, 24)
-	open:SetPoint("TOPLEFT", 16, -168)
-	open:SetText("Open Warsong Watch")
-	open:SetScript("OnClick", function()
-		NS:Toggle()
-	end)
-
-	local function optionCheck(text, y, key)
-		local check = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
-		check:SetPoint("TOPLEFT", 16, y)
-		if not check.Text then
-			check.Text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-			check.Text:SetPoint("LEFT", check, "RIGHT", 4, 0)
-		end
-		check.Text:SetText(text)
-		check:SetChecked(NS.db.options[key] ~= false)
-		check:SetScript("OnClick", function(self)
-			NS.db.options[key] = self:GetChecked() and true or false
-		end)
-		return check
-	end
-
-	optionCheck("Alert sound", -96, "sound")
-	optionCheck("Alert popup", -128, "popup")
-
-	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	note:SetPoint("TOPLEFT", 16, -204)
-	note:SetText("/ww toggles the window, like the Open Warsong Watch button. /ww settings opens this panel.")
-	note:SetTextColor(0.6, 0.6, 0.6)
 
 	local version = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	version:SetPoint("TOPRIGHT", -16, -18)
 	version:SetText("v" .. tostring(NS.VERSION or "?"))
 	version:SetTextColor(0.6, 0.6, 0.6)
+
+	local function textCheck(text, x, y, get, set)
+		local check = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
+		check:SetPoint("TOPLEFT", x, y)
+		if not check.Text then
+			check.Text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			check.Text:SetPoint("LEFT", check, "RIGHT", 4, 0)
+		end
+		check.Text:SetText(text)
+		check:SetChecked(get() and true or false)
+		check:SetScript("OnClick", function(self)
+			set(self:GetChecked() and true or false)
+		end)
+		return check
+	end
+
+	local function cellCheck(x, y, get, set)
+		local check = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
+		check:SetSize(24, 24)
+		check:SetPoint("TOPLEFT", x, y)
+		if check.Text then
+			check.Text:SetText("")
+		end
+		check:SetChecked(get() and true or false)
+		check:SetScript("OnClick", function(self)
+			set(self:GetChecked() and true or false)
+		end)
+		return check
+	end
+
+	local function section(text, y)
+		local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		heading:SetPoint("TOPLEFT", 16, y)
+		heading:SetText(text)
+		heading:SetTextColor(0.92, 0.89, 0.82)
+		return heading
+	end
+
+	local function smallLabel(text, x, y, width)
+		local widget = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		widget:SetPoint("TOPLEFT", x, y)
+		widget:SetText(text)
+		widget:SetTextColor(0.62, 0.62, 0.62)
+		if width then
+			widget:SetWidth(width)
+		end
+		return widget
+	end
+
+	local minimapCheck = textCheck("Show minimap button", 16, -56,
+		function() return NS.db.options.minimap ~= false end,
+		function(value)
+			NS.db.options.minimap = value
+			if NS.Minimap then
+				NS.Minimap:UpdateVisibility()
+			end
+		end)
+
+	local enemiesCheck = textCheck("Show enemies window", 16, -84,
+		function() return NS.db.options.enemies.shown ~= false end,
+		function(value)
+			if NS.Enemies then
+				NS.Enemies:SetShown(value)
+			else
+				NS.db.options.enemies.shown = value
+			end
+		end)
+
+	section("Alerts", -114)
+
+	textCheck("Chat", 16, -136,
+		function() return NS.db.options.alertChat ~= false end,
+		function(value) NS.db.options.alertChat = value end)
+	textCheck("Sound", 110, -136,
+		function() return NS.db.options.sound ~= false end,
+		function(value) NS.db.options.sound = value end)
+	textCheck("Popup", 210, -136,
+		function() return NS.db.options.popup ~= false end,
+		function(value) NS.db.options.popup = value end)
+
+	smallLabel("Event", 16, -166)
+	smallLabel("Alert", 220, -166, 50)
+	smallLabel("Sound", 290, -166, 50)
+	smallLabel("Popup", 360, -166, 50)
+
+	for index, kind in ipairs(ALERT_KINDS) do
+		local y = -186 - (index - 1) * 24
+		smallLabel(kind.label, 16, y, 190)
+		cellCheck(220, y,
+			function() return NS.db.options.alertKinds[kind.key] == true end,
+			function(value) NS.db.options.alertKinds[kind.key] = value end)
+		cellCheck(290, y,
+			function() return NS.db.options.soundKinds[kind.key] == true end,
+			function(value) NS.db.options.soundKinds[kind.key] = value end)
+		cellCheck(360, y,
+			function() return NS.db.options.popupKinds[kind.key] == true end,
+			function(value) NS.db.options.popupKinds[kind.key] = value end)
+	end
+
+	textCheck("Pause alerts while on a flight path / taxi", 16, -308,
+		function() return NS.db.options.pauseOnTaxi ~= false end,
+		function(value) NS.db.options.pauseOnTaxi = value end)
+
+	section("Announcements", -338)
+
+	local modeButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	modeButton:SetSize(220, 24)
+	modeButton:SetPoint("TOPLEFT", 16, -360)
+	local function modeLabel()
+		return ANNOUNCE_LABELS[NS.db.options.announce.mode] or ANNOUNCE_LABELS.kos
+	end
+	modeButton:SetText("Enemy sightings: " .. modeLabel())
+	modeButton:SetScript("OnClick", function(self)
+		local current = NS.db.options.announce.mode
+		local index = 1
+		for position, mode in ipairs(ANNOUNCE_MODES) do
+			if mode == current then
+				index = position
+				break
+			end
+		end
+		NS.db.options.announce.mode = ANNOUNCE_MODES[(index % #ANNOUNCE_MODES) + 1]
+		self:SetText("Enemy sightings: " .. modeLabel())
+	end)
+
+	textCheck("Party / raid", 16, -388,
+		function() return NS.db.options.announce.group == true end,
+		function(value) NS.db.options.announce.group = value end)
+	textCheck("Guild", 150, -388,
+		function() return NS.db.options.announce.guild == true end,
+		function(value) NS.db.options.announce.guild = value end)
+	textCheck("Channel", 250, -388,
+		function() return NS.db.options.announce.channel == true end,
+		function(value) NS.db.options.announce.channel = value end)
+
+	local channelBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+	channelBox:SetSize(180, 22)
+	channelBox:SetPoint("TOPLEFT", 340, -388)
+	channelBox:SetAutoFocus(false)
+	channelBox:SetMaxLetters(64)
+	channelBox:SetTextInsets(7, 7, 0, 0)
+	channelBox:SetText(NS.db.options.announce.channelName or "")
+	local function saveChannel(self)
+		NS.db.options.announce.channelName = trim(self:GetText())
+	end
+	channelBox:SetScript("OnEnterPressed", function(self)
+		saveChannel(self)
+		self:ClearFocus()
+	end)
+	channelBox:SetScript("OnEditFocusLost", function(self)
+		saveChannel(self)
+	end)
+	channelBox:SetScript("OnEscapePressed", function(self)
+		self:ClearFocus()
+	end)
+
+	smallLabel("Forever blocks addon posts in public channels. A channel announcement is put in the chat box for you to send with Enter.",
+		16, -424, 560)
+
+	local test = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	test:SetSize(120, 24)
+	test:SetPoint("TOPLEFT", 16, -452)
+	test:SetText("Test alert")
+	test:SetScript("OnClick", function()
+		NS:TestAlert()
+	end)
+
+	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	open:SetSize(180, 24)
+	open:SetPoint("LEFT", test, "RIGHT", 8, 0)
+	open:SetText("Open Warsong Watch")
+	open:SetScript("OnClick", function()
+		NS:Toggle()
+	end)
+
+	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	note:SetPoint("TOPLEFT", 16, -484)
+	note:SetText("/ww toggles the window, /ww enemies toggles the enemies list, /ww settings opens this panel. /ww debug shows client diagnostics.")
+	note:SetTextColor(0.6, 0.6, 0.6)
+	note:SetWidth(560)
+
+	panel:SetScript("OnShow", function()
+		minimapCheck:SetChecked(NS.db.options.minimap ~= false)
+		enemiesCheck:SetChecked(NS.db.options.enemies.shown ~= false)
+	end)
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
 		local category = Settings.RegisterCanvasLayoutCategory(panel, "Warsong Watch")

@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.4.2"
+	return "0.5.0"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -66,6 +66,44 @@ local DEFAULTS = {
 		minimapAngle = 200,
 		sound = true,
 		popup = true,
+		alertChat = true,
+		alertKinds = {
+			kos = true,
+			guild = true,
+			enemy = false,
+			stealth = true,
+			targeting = true,
+		},
+		soundKinds = {
+			kos = true,
+			guild = true,
+			enemy = false,
+			stealth = true,
+			targeting = true,
+		},
+		popupKinds = {
+			kos = true,
+			guild = true,
+			enemy = false,
+			stealth = true,
+			targeting = true,
+		},
+		pauseOnTaxi = true,
+		enemies = {
+			shown = true,
+			point = "TOPLEFT",
+			x = 24,
+			y = -180,
+			width = 340,
+			height = 420,
+		},
+		announce = {
+			mode = "kos",       -- off | kos | all
+			group = false,
+			guild = false,
+			channel = false,
+			channelName = "",
+		},
 	},
 	diagnostics = {
 		blocked = {},
@@ -262,6 +300,19 @@ function NS:AddKOS(name, reasonKey, note, classFile, guild, level)
 		else
 			entry.map = nil
 			entry.zone = NS:CurrentZoneName()
+		end
+		-- A target already in the encounter list keeps its last sighting.
+		local seen = NS.db.seen[name]
+		if seen then
+			if seen.lastSeen then
+				entry.lastSeen = seen.lastSeen
+				entry.seenBy = seen.seenBy
+				entry.seenMap = seen.map
+				entry.seenZone = seen.zone
+			end
+			entry.guild = entry.guild or seen.guild
+			entry.class = entry.class or seen.class
+			entry.level = entry.level or seen.level
 		end
 	end
 	entry.deleted = nil
@@ -466,6 +517,158 @@ function NS:SeenList(filter)
 	return list
 end
 
+-- Merge a sighting record (local detection or a peer's observation) into the
+-- seen table and, for KOS names, into the list entry itself. This never touches
+-- reasons, addedBy, seq or tombstones: a sighting is not an edit.
+function NS:UpdateSeenFromRecord(record, observer)
+	if not record or not record.name then
+		return
+	end
+	local stamp = tonumber(record.lastSeen)
+	if not stamp or stamp <= 0 then
+		return
+	end
+	local seen = NS.db.seen[record.name]
+	if not seen then
+		seen = {
+			firstSeen = stamp,
+			count = 1,
+			wins = 0,
+			losses = 0,
+		}
+		NS.db.seen[record.name] = seen
+	end
+	local newer = stamp >= (seen.lastSeen or 0)
+	if newer then
+		seen.lastSeen = stamp
+		seen.seenBy = observer or record.seenBy or seen.seenBy
+		if record.seenMap then
+			seen.map = record.seenMap
+			seen.zone = nil
+		elseif record.seenZone then
+			seen.zone = record.seenZone
+			seen.map = nil
+		end
+		if record.guild and record.guild ~= "" then
+			seen.guild = record.guild
+		end
+		if record.class then
+			seen.class = record.class
+		end
+		if record.level then
+			seen.level = record.level
+		end
+	end
+end
+
+local function trimText(text)
+	return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Announcements to chat channels. Forever refuses a public-channel post made by
+-- an addon without a click, so a channel announcement is put in the chat box
+-- for the player to send (the same approach Spy uses).
+function NS:FindChannel(name)
+	name = trimText(name):gsub("^/", "")
+	if name == "" or not GetChannelList then
+		return nil
+	end
+	local wanted = tonumber(name)
+	local lowerName = name:lower()
+	local list = { GetChannelList() }
+	for pass = 1, 2 do
+		for index = 1, #list, 3 do
+			local id = list[index]
+			local channelName = list[index + 1]
+			local disabled = list[index + 2]
+			if type(id) == "number" and type(channelName) == "string" and disabled ~= true then
+				local matches
+				if wanted then
+					matches = id == wanted
+				elseif pass == 1 then
+					matches = channelName:lower() == lowerName
+				else
+					matches = channelName:lower():sub(1, #name) == lowerName
+				end
+				if matches then
+					return id, channelName
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local channelWarnAt = 0
+
+function NS:PrepareChannelMessage(text)
+	local setting = NS.db and NS.db.options and NS.db.options.announce
+	local name = trimText(setting and setting.channelName):gsub("^/", "")
+	if name == "" then
+		return false
+	end
+	local id, channelName = NS:FindChannel(name)
+	if not id then
+		local now = time()
+		if now - channelWarnAt > 60 then
+			channelWarnAt = now
+			DEFAULT_CHAT_FRAME:AddMessage(("|cffff4444[Warsong Watch]|r channel %q is not joined; announcement not sent."):format(name))
+		end
+		return false
+	end
+	local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+	if not open then
+		return false
+	end
+	local ok = pcall(open, ("/%d %s"):format(id, text))
+	if ok then
+		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ff[Warsong Watch]|r announcement ready for %s; press Enter to send."):format(channelName))
+	end
+	return ok
+end
+
+function NS:BroadcastAlert(text, kind)
+	local options = NS.db and NS.db.options
+	local announce = options and options.announce
+	if not announce then
+		return
+	end
+	local mode = announce.mode or "kos"
+	if mode == "off" then
+		return
+	end
+	if kind == "enemy" and mode ~= "all" then
+		return
+	end
+	local message = "[WW] " .. tostring(text or "")
+	if announce.group then
+		if IsInRaid and IsInRaid() then
+			pcall(SendChatMessage, message, "RAID")
+		elseif IsInGroup and IsInGroup() then
+			pcall(SendChatMessage, message, "PARTY")
+		end
+	end
+	if announce.guild and IsInGuild and IsInGuild() then
+		pcall(SendChatMessage, message, "GUILD")
+	end
+	if announce.channel then
+		NS:PrepareChannelMessage(message)
+	end
+end
+
+function NS:TestAlert()
+	local text = "Test alert - Warsong Watch is working."
+	if NS.db.options.alertChat ~= false then
+		DEFAULT_CHAT_FRAME:AddMessage("|cffff4444[Warsong Watch]|r Test: " .. text)
+	end
+	if NS.UI then
+		NS.UI:ShowAlert("Test alert", text)
+	end
+	if SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
+		pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	end
+end
+
 function NS:Counts()
 	local kos, guilds = 0, 0
 	for _, entry in pairs(NS.db.kos) do
@@ -575,6 +778,25 @@ function NS:LocationName(entry)
 	return NS:MapName(entry.map) or entry.zone
 end
 
+-- Sightings keep their own location so the place a name was added stays intact.
+function NS:SeenLocationName(entry)
+	if not entry then
+		return nil
+	end
+	return NS:MapName(entry.seenMap) or entry.seenZone
+end
+
+function NS:OnTaxi()
+	if not UnitOnTaxi then
+		return false
+	end
+	local ok, onTaxi = pcall(UnitOnTaxi, "player")
+	if not ok or (issecretvalue and issecretvalue(onTaxi)) then
+		return false
+	end
+	return onTaxi == true
+end
+
 function NS:TimeAgo(stamp)
 	if not stamp then
 		return ""
@@ -602,6 +824,14 @@ end
 NS.Blocked = {}
 NS.Trace = {}
 
+local function isOwnAddon(addon)
+	if type(addon) ~= "string" then
+		return false
+	end
+	local lower = addon:lower()
+	return lower == tostring(NS.ADDON):lower() or lower == "warsongwatch"
+end
+
 local function recordBlocked(event, addon, func)
 	addon = tostring(addon or "?")
 	func = tostring(func or "?")
@@ -617,9 +847,16 @@ local function recordBlocked(event, addon, func)
 	end
 	local isNew = entry == nil
 	if not entry then
-		entry = { event = event, addon = addon, func = func, first = now, count = 0 }
+		entry = {
+			event = event,
+			addon = addon,
+			func = func,
+			first = now,
+			count = 0,
+			foreign = addon ~= "macro" and not isOwnAddon(addon),
+		}
 		list[#list + 1] = entry
-		while #list > 8 do
+		while #list > 12 do
 			table.remove(list, 1)
 		end
 	end
@@ -641,31 +878,48 @@ local function recordBlocked(event, addon, func)
 			end
 		end
 		if not match then
-			match = { event = event, addon = addon, func = func, first = now }
+			match = {
+				event = event,
+				addon = addon,
+				func = func,
+				first = now,
+				foreign = entry.foreign,
+			}
 			saved[#saved + 1] = match
-			while #saved > 8 do
+			while #saved > 12 do
 				table.remove(saved, 1)
 			end
 		end
 		match.last = now
 		match.count = (match.count or 0) + 1
 		match.version = NS.VERSION
+		match.foreign = entry.foreign
 	end
 
 	return entry, isNew
 end
 
 local blockWatcher = CreateFrame("Frame")
+NS.BlockWatcher = blockWatcher
 for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "MACRO_ACTION_FORBIDDEN" }) do
 	pcall(blockWatcher.RegisterEvent, blockWatcher, event)
 end
 blockWatcher:SetScript("OnEvent", function(_, event, first, second)
 	local addon, func = first, second
-	if event:find("^MACRO") then
+	local isMacro = event:find("^MACRO") ~= nil
+	if isMacro then
 		addon, func = "macro", first
 	end
 	local entry, isNew = recordBlocked(event, addon, func)
-	if isNew then
+	if not isNew then
+		return
+	end
+	-- Another addon's protected call is not ours to report in chat. Keep it in
+	-- /ww debug only, so e.g. OpenMap's SetPassThroughButtons refusal does not
+	-- look like a Warsong Watch error. Macro refusals are printed because they
+	-- are the case this diagnostic exists for.
+	local own = isOwnAddon(addon) or isMacro
+	if own then
 		DEFAULT_CHAT_FRAME:AddMessage(("|cffff4444[Warsong Watch]|r the client refused %s (%s, %s). /ww debug has the details."):format(entry.func, entry.addon, entry.event))
 	end
 end)
@@ -722,20 +976,45 @@ function NS:PrintDebug()
 			detect.lastScanAt and ("%ds ago"):format(math.max(0, time() - detect.lastScanAt)) or "never"))
 	end
 
-	if #NS.Blocked == 0 then
-		out("blocked by the client: nothing this session")
+	local ownCount, foreignCount = 0, 0
+	for _, entry in ipairs(NS.Blocked) do
+		if entry.foreign then
+			foreignCount = foreignCount + 1
+		else
+			ownCount = ownCount + 1
+		end
+	end
+	if ownCount == 0 then
+		out("blocked by the client for this addon: nothing this session")
 	else
 		local taintHint = false
 		for index = #NS.Blocked, 1, -1 do
 			local entry = NS.Blocked[index]
-			out(("blocked: %s %s (%s) %ds ago x%d"):format(entry.event, entry.func, entry.addon,
-				math.max(0, time() - (entry.when or 0)), entry.count or 1))
-			if entry.func:find("SetRaidTarget") or entry.func:find("FocusUnit") or entry.func == "UNKNOWN()" then
-				taintHint = true
+			if not entry.foreign then
+				out(("blocked: %s %s (%s) %ds ago x%d"):format(entry.event, entry.func, entry.addon,
+					math.max(0, time() - (entry.when or 0)), entry.count or 1))
+				if entry.func:find("SetRaidTarget") or entry.func:find("FocusUnit") or entry.func == "UNKNOWN()" then
+					taintHint = true
+				end
 			end
 		end
 		if taintHint then
 			out("those are taint findings: /console taintLog 2, reproduce, then Logs/taint.log names the origin")
+		end
+	end
+	if foreignCount > 0 then
+		out(("%d refusal(s) from other addons are hidden from chat; recent:"):format(foreignCount))
+		local shown = 0
+		for index = #NS.Blocked, 1, -1 do
+			local entry = NS.Blocked[index]
+			if entry.foreign then
+				out(("  other addon: %s %s (%s) %ds ago x%d"):format(entry.event, entry.func, entry.addon,
+					math.max(0, time() - (entry.when or 0)), entry.count or 1))
+				shown = shown + 1
+				if shown >= 3 then
+					break
+				end
+			end
 		end
 	end
 
@@ -791,8 +1070,12 @@ local function warsongWatchCommand(message)
 		NS:OpenOptions()
 	elseif message == "debug" or message == "diag" then
 		NS:PrintDebug()
+	elseif message == "enemies" then
+		if NS.Enemies then
+			NS.Enemies:Toggle()
+		end
 	else
-		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww toggles the window (same as Open Warsong Watch), /ww settings opens settings, /ww debug shows client diagnostics."):format(NS.VERSION))
+		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ffWarsong Watch|r v%s — /ww toggles the window, /ww enemies toggles the enemies list, /ww settings opens settings, /ww debug shows client diagnostics."):format(NS.VERSION))
 	end
 end
 
@@ -816,6 +1099,9 @@ frame:SetScript("OnEvent", function(_, event, addon)
 		end
 		if NS.UI then
 			NS.UI:Initialize()
+		end
+		if NS.Enemies then
+			NS.Enemies:Initialize()
 		end
 		if NS.Minimap then
 			NS.Minimap:Initialize()

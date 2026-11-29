@@ -3,8 +3,8 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.3.0` — list, guilds, live sync, automatic detection and recent
-> encounters. Seen data is local for now; map pins and seen sync are next.
+> Status: `0.5.0` — list, guilds, live sync, synced sightings, a floating
+> enemies window and configurable alerts/announcements. Map pins are next.
 
 ## Install
 
@@ -42,7 +42,8 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 
 ## Using it
 
-- Click the **horn** on the minimap. `/ww` toggles the window (same as Open Warsong Watch); `/ww settings` opens settings.
+- Click the **horn** on the minimap. `/ww` toggles the window (same as Open Warsong Watch);
+  `/ww enemies` toggles the floating enemies list; `/ww settings` opens settings.
 - Right-click the horn, or use Game Menu → Options → AddOns → Warsong Watch for
   settings.
 - **Kill on Sight**: add a name, use your current target, pick reasons with the
@@ -51,15 +52,38 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   pick it from the client's classes with their class icons ("Unknown" clears
   it). Both are shown in the list, tooltip and synced records. The
   location where you added them is recorded too — map when available, zone or
-  instance name otherwise — shown next to who added them and synced. Click a row to edit; right-click or × to remove.
+  instance name otherwise — shown in the tooltip and synced. Click a row to edit; right-click or × to remove.
+  A sighting updates the row's guild/class/level and adds a last-seen column
+  (time and location); guildmates' sightings arrive through sync, so the list
+  stays current even when someone else sees the target.
 - **Encounters**: enemies seen on nameplates/target/focus/mouseover appear here
   with class, level, guild, last seen, times seen, wins/losses, zone and who saw
-  them. Filters Today / 7 days / All; click to add to Kill on Sight.
-- **Guilds**: add a guild by name or from your target's guild.
+  them. Filters Today / 7 days / All; click to add to Kill on Sight; right-click
+  opens the same Kill-on-Sight/guild menu as the floating window.
+- **Enemies list**: the floating window is shown by default and shows enemies
+  currently around plus KOS names seen in the last 15 minutes (including
+  sightings shared by guildmates).
+  Click a name to target it; right-click to add/edit Kill on Sight, watch the
+  guild, or remove it from encounters. It is movable, remembers its position,
+  and can be hidden from options or with `/ww enemies`.
+- **Guilds**: add a guild by name or from your target's guild. Last-seen member,
+  time and location are shown in the tooltip.
+- **Alerts**: choose per event (Kill on Sight, watched guild, any enemy, stealth,
+  targeting you) whether to show a chat line, play a sound and show a popup.
+  Stealth warnings use the enemy's Stealth/Vanish/Shadowmeld/Prowl cast;
+  “targeting you” uses the enemy's target token within nameplate range. An
+  option pauses alerts while you are on a flight path/taxi.
+- **Announcements**: send short alerts to party/raid, guild chat, or a custom
+  channel. Enemy sightings default to KOS-only; choose All enemies to include
+  ordinary players. Forever blocks addons from posting in public channels, so a
+  channel announcement is placed in the chat box for you to send with Enter.
 - **Sync**: on/off, sync guild (default Warsong Legacy), mode (guild /
-  party-raid / named peers), peer names, status and “Sync now”.
+  party-raid / named peers), peer names, status and “Sync now”. Sightings of
+  KOS names and watched-guild members are shared as merge-only observations,
+  so last-seen time/location and the target's guild/class/level update for
+  everyone without overwriting list edits or removals.
   Guild broadcast goes to every guild member running Warsong Watch; it pauses
-  when you are not in the sync guild. There is no channel and no default
+  when you are not in the sync guild. Sync itself has no channel and no default
   channel name.
 - **Removal is limited to the player who added a record.** Everyone else sees
   the entry without the × / right-click remove, and the dialog hides Remove;
@@ -74,10 +98,15 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 
 The client fires that popup (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN)
 when code running as an addon calls a protected function. The addon records
-every one of those events, prints the first occurrence, and `/ww debug` lists
-them with the macro text and `TargetUnit` call that ran just before, so a
-report says which protected function was refused. For the full chain, run
-`/console taintLog 2`, reproduce, and read
+those events, but only prints a chat line when the refusal names Warsong Watch
+itself. Refusals from other addons stay in `/ww debug` under “blocked
+elsewhere”, so they no longer look like Warsong Watch errors.
+
+The `SetPassThroughButtons` refusal while opening the world map or quest log is
+an OpenMap bug, not Warsong Watch: OpenMap's own changelog lists it as fixed in
+v0.8.15. If it persists, update OpenMap and fully restart the client; `/ww
+debug` will still show it under the other-addon section. For the full taint
+chain, run `/console taintLog 2`, reproduce, and read
 `World of Warcraft/_forever_/Logs/taint.log`.
 
 ## Roadmap
@@ -88,9 +117,12 @@ report says which protected function was refused. For the full chain, run
       added-at and location travel with records
 - [x] Automatic detection and recent encounters (nameplates, target, focus,
       mouseover; Forever has no combat-log payload)
-- [x] Last seen / seen by on detected players (local)
-- [x] Alerts: chat, sound, popup
-- [ ] Seen-data sync, optional map pins
+- [x] Last seen / seen by on detected players
+- [x] Alerts: per-event chat, sound, popup; stealth and targeting warnings; taxi pause
+- [x] Synced sightings: last seen, location, guild, class and level
+- [x] Floating enemies window and shared right-click Kill-on-Sight menu
+- [x] Announcements to party/raid, guild and a prepared channel message
+- [ ] Optional map pins
 
 ## Development
 

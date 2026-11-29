@@ -613,16 +613,22 @@ local function createRow(parent)
 
 	row.guild = label(row, "", "GameFontHighlightSmall", C_GREY)
 	row.guild:SetPoint("LEFT", 216, 0)
-	row.guild:SetWidth(150)
+	row.guild:SetWidth(128)
 	row.guild:SetJustifyH("LEFT")
 
 	row.reasons = label(row, "", "GameFontHighlightSmall", C_GREY)
-	row.reasons:SetPoint("LEFT", 370, 0)
-	row.reasons:SetWidth(220)
+	row.reasons:SetPoint("LEFT", 350, 0)
+	row.reasons:SetWidth(165)
 	row.reasons:SetJustifyH("LEFT")
+
+	row.seen = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.seen:SetPoint("LEFT", 520, 0)
+	row.seen:SetWidth(120)
+	row.seen:SetJustifyH("LEFT")
 
 	row.meta = label(row, "", "GameFontDisableSmall", C_GREY)
 	row.meta:SetPoint("RIGHT", -30, 0)
+	row.meta:SetWidth(120)
 	row.meta:SetJustifyH("RIGHT")
 
 	local remove = CreateFrame("Button", nil, row)
@@ -749,13 +755,19 @@ function UI:RefreshKOS()
 			shown = shown .. (" +%d"):format(#labels - 2)
 		end
 		row.reasons:SetText(shown)
-		local where = NS:LocationName(entry)
+		local addedWhere = NS:LocationName(entry)
+		local seenWhere = NS:SeenLocationName(entry)
 		local addedAt = entry.addedAt or entry.changed
-		local meta = ("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(addedAt))
-		if where then
-			meta = meta .. " · " .. where
+		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(addedAt)))
+		local seenText = ""
+		if entry.lastSeen then
+			seenText = NS:TimeAgo(entry.lastSeen)
+			if seenWhere then
+				seenText = seenText .. " · " .. seenWhere
+			end
 		end
-		row.meta:SetText(meta)
+		row.seen:SetText(seenText)
+		row.seen:Show()
 
 		row.tooltipLines = {
 			{ text = item.name, color = { r, g, b } },
@@ -787,13 +799,15 @@ function UI:RefreshKOS()
 		row.tooltipLines[#row.tooltipLines + 1] = { text = ("Added by %s, %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)) }
 		if entry.lastSeen then
 			row.tooltipLines[#row.tooltipLines + 1] = {
-				text = ("Last seen %s by %s"):format(NS:TimeAgo(entry.lastSeen), entry.seenBy or "?"),
+				text = ("Last seen %s by %s%s"):format(
+					NS:TimeAgo(entry.lastSeen),
+					entry.seenBy or "?",
+					seenWhere and (" at " .. seenWhere) or ""),
 				color = { 0.7, 0.7, 0.7 },
 			}
 		end
-		local where = NS:LocationName(entry)
-		if where then
-			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. where, color = { 0.7, 0.7, 0.7 } }
+		if addedWhere then
+			row.tooltipLines[#row.tooltipLines + 1] = { text = "Added at " .. addedWhere, color = { 0.7, 0.7, 0.7 } }
 		end
 		local canRemove = NS:CanRemove(entry)
 		row.remove:SetShown(canRemove)
@@ -927,6 +941,7 @@ function UI:RefreshGuilds()
 			row = createRow(content)
 			row.guild:Hide()
 			row.level:Hide()
+			row.seen:Hide()
 			row.name:ClearAllPoints()
 			row.name:SetPoint("LEFT", 8, 0)
 			row.name:SetWidth(300)
@@ -955,8 +970,12 @@ function UI:RefreshGuilds()
 			row.tooltipLines[#row.tooltipLines + 1] = { text = table.concat(labels, ", ") }
 		end
 		if entry.lastSeen then
+			local where = NS:SeenLocationName(entry)
 			row.tooltipLines[#row.tooltipLines + 1] = {
-				text = ("Last member %s · %s"):format(entry.lastMember or "?", NS:TimeAgo(entry.lastSeen)),
+				text = ("Last member %s · %s%s"):format(
+					entry.lastMember or "?",
+					NS:TimeAgo(entry.lastSeen),
+					where and (" · " .. where) or ""),
 				color = { 0.7, 0.7, 0.7 },
 			}
 		end
@@ -1195,6 +1214,13 @@ function UI:OpenEntryDialog(kind, name, isNew, classFile, level, guild)
 			classFile = classFile or entry.class
 			level = level or entry.level
 			guild = guild or entry.guild
+		elseif isNew then
+			local seen = NS.db.seen[name]
+			if seen then
+				classFile = classFile or seen.class
+				level = level or seen.level
+				guild = guild or seen.guild
+			end
 		end
 	end
 
@@ -1485,7 +1511,7 @@ function UI:RefreshEncounters()
 			row.tooltipLines[#row.tooltipLines + 1] = { text = "Seen by " .. seen.seenBy, color = { 0.7, 0.7, 0.7 } }
 		end
 		row.tooltipLines[#row.tooltipLines + 1] = {
-			text = "Click to add to Kill on Sight  ·  Right-click to remove",
+			text = "Click to add to Kill on Sight  ·  Right-click for the menu",
 			color = { 0.6, 0.6, 0.6 },
 		}
 
@@ -1499,8 +1525,12 @@ function UI:RefreshEncounters()
 		end)
 		row:SetScript("OnClick", function(_, mouseButton)
 			if mouseButton == "RightButton" then
-				NS.db.seen[name] = nil
-				UI:RefreshEncounters()
+				UI:ShowEnemyMenu(row, name, {
+					seen = true,
+					class = seen.class,
+					level = seen.level,
+					guild = seen.guild,
+				})
 			else
 				UI:AddSeenToKOS(name)
 			end
@@ -1518,6 +1548,63 @@ function UI:AddSeenToKOS(name)
 		return
 	end
 	self:OpenEntryDialog("kos", name, true, seen.class, seen.level, seen.guild)
+end
+
+-- Shared right-click menu for the floating enemies list and the Encounters tab.
+function UI:ShowEnemyMenu(owner, name, data)
+	data = data or {}
+	local entry = NS:KOSEntry(name)
+	local onKOS = entry ~= nil and not entry.deleted
+	local guild = data.guild
+	local guildEntry = guild and guild ~= "" and NS:GuildEntry(guild) or nil
+	local onGuild = guildEntry ~= nil and not guildEntry.deleted
+
+	local function editKOS()
+		if onKOS then
+			UI:OpenEntryDialog("kos", name, false)
+		else
+			UI:OpenEntryDialog("kos", name, true, data.class, data.level, data.guild)
+		end
+	end
+
+	local function editGuild()
+		if not guild or guild == "" then
+			return
+		end
+		if onGuild then
+			UI:OpenEntryDialog("guild", guild, false)
+		else
+			UI:OpenEntryDialog("guild", guild, true)
+		end
+	end
+
+	local function removeSeen()
+		NS.db.seen[name] = nil
+		UI:Refresh()
+	end
+
+	local function removeKOS()
+		UI:RemoveKOS(name)
+	end
+
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(owner or UIParent, function(_, root)
+			root:CreateButton(onKOS and "Edit Kill on Sight" or "Add to Kill on Sight", editKOS)
+			if guild and guild ~= "" then
+				root:CreateButton(onGuild and "Edit guild watch" or ("Watch guild: " .. guild), editGuild)
+			end
+			if data.seen then
+				root:CreateButton("Remove from encounters", removeSeen)
+			end
+			if onKOS and NS:CanRemove(entry) then
+				root:CreateButton("Remove from Kill on Sight", removeKOS)
+			end
+		end)
+		return
+	end
+
+	-- Older clients without MenuUtil still get the important action.
+	editKOS()
 end
 
 -- Sync page -------------------------------------------------------------------
@@ -1672,6 +1759,9 @@ function UI:Refresh()
 	self:RefreshGuilds()
 	self:RefreshEncounters()
 	self:RefreshSync()
+	if NS.Enemies and NS.Enemies.Refresh then
+		NS.Enemies:Refresh()
+	end
 	local title = self.frame.title
 	if title then
 		title:SetText(("Warsong Watch  ·  %d KOS  ·  %d guilds"):format(kos, guilds))

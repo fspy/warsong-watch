@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.5.0
+
+- Sightings now sync. When a guildmate sees a Kill-on-Sight target or watched
+  guild member, their guild, class, level, last-seen time and location update
+  everyone's list. Observations are merge-only, rate-limited, and ignored by
+  older clients; they cannot overwrite reasons, the adder or a removal.
+- The Kill-on-Sight list shows a last-seen column and tooltip (time, who saw
+  them, location), and a sighting fills in the target's guild/class/level even
+  when the name was added by hand. Guild tooltips include the last member and
+  where. Adding a KOS entry seeds it from the encounter record when available.
+- New floating Enemies window, shown by default and toggled with
+  `/ww enemies` or options: nearby enemies plus KOS names seen in the last 15
+  minutes, including sightings shared by guildmates. Click a name to target
+  (secure `/targetexact` macro); right-click opens the Kill-on-Sight/guild menu.
+  The Encounters tab uses the same right-click menu.
+- Per-event alert settings for Kill on Sight, watched guild, any enemy, stealth
+  and targeting you: chat line, sound and popup each have their own checkbox.
+  Stealth warnings follow Stealth/Vanish/Shadowmeld/Prowl casts; targeting-you
+  warnings use the enemy's target token. Optional pause while on a flight
+  path/taxi.
+- Announcements can go to party/raid, guild chat, or a custom channel. Enemy
+  sightings announce KOS-only by default; "All enemies" includes ordinary
+  players. Forever blocks addon posts in public channels, so a channel
+  announcement is put in the chat box for Enter.
+- The blocked-action report only prints refusals naming Warsong Watch. Other
+  addons' refusals (including OpenMap's `SetPassThroughButtons`) stay in
+  `/ww debug` under "blocked elsewhere" instead of being echoed to chat.
+- Options panel now has an alert matrix, announcement destinations, a show/hide
+  toggle for the enemies window, and a test-alert button.
+- The enemies window defers show/hide and dragging during combat (secure
+  buttons), registers one click action per row, and only records sightings for
+  units actually visible around you; focused/targeted players in another zone
+  no longer refresh the list with your own location. Hidden windows no longer
+  rebuild every tab twice a second.
+
+
 ## 0.4.2
 
 - Releases are announced on the guild Discord. The release workflow posts an

@@ -29,7 +29,9 @@ local function widget(kind)
 		self.events = self.events or {}
 		self.events[event] = true
 	end
-	function w:RegisterForClicks() end
+	function w:RegisterForClicks(...)
+		self.clicks = { ... }
+	end
 	function w:RegisterForDrag() end
 	function w:SetMovable() end
 	function w:EnableMouse() end
@@ -70,6 +72,19 @@ local function widget(kind)
 	function w:SetTextColor() end
 	function w:SetSpacing() end
 	function w:SetScrollChild(child) self.scrollChild = child end
+	function w:SetAttribute(name, value)
+		self.attributes = self.attributes or {}
+		self.attributes[name] = value
+	end
+	function w:GetAttribute(name)
+		return self.attributes and self.attributes[name]
+	end
+	function w:SetFrameLevel(level) self.frameLevel = level end
+	function w:GetFrameLevel() return self.frameLevel or 1 end
+	function w:SetParent(parent) self.parent = parent end
+	function w:GetParent() return self.parent end
+	function w:SetBackdrop() end
+	function w:SetResizeBounds() end
 	return w
 end
 
@@ -92,7 +107,28 @@ function CreateFrame(kind, name, parent, template)
 	return frame
 end
 
-DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) print(text) end }
+local chatLines = {}
+DEFAULT_CHAT_FRAME = {
+	AddMessage = function(_, text)
+		chatLines[#chatLines + 1] = text
+		print(text)
+	end,
+}
+local sentChat = {}
+function SendChatMessage(message, chatType, language, channel)
+	sentChat[#sentChat + 1] = {
+		message = message,
+		chatType = chatType,
+		language = language,
+		channel = channel,
+	}
+end
+local openedChat = {}
+ChatFrameUtil = {
+	OpenChat = function(text)
+		openedChat[#openedChat + 1] = text
+	end,
+}
 GameTooltip = {
 	SetOwner = function() end,
 	AddLine = function() end,
@@ -170,6 +206,24 @@ C_EncodingUtil = {
 function IsInGuild() return true end
 function IsInGroup() return true end
 function IsInRaid() return false end
+function InCombatLockdown() return false end
+function UnitIsUnit(left, right) return false end
+function UnitIsVisible() return true end
+function UnitOnTaxi() return false end
+function GetChannelList() return nil end
+function GetChannelName() return 0 end
+function GetZoneText() return "Tanaris" end
+function GetSubZoneText() return "" end
+LOCALIZED_CLASS_NAMES_MALE = {
+	MAGE = "MAGE",
+	PRIEST = "PRIEST",
+	WARRIOR = "WARRIOR",
+}
+CLASS_ICON_TCOORDS = {
+	MAGE = { 0, 1, 0, 1 },
+	PRIEST = { 0, 1, 0, 1 },
+	WARRIOR = { 0, 1, 0, 1 },
+}
 
 Settings = {
 	RegisterCanvasLayoutCategory = function(panel, name)
@@ -198,6 +252,7 @@ loadAddon("Core.lua")
 loadAddon("Sync.lua")
 loadAddon("Detect.lua")
 loadAddon("UI.lua")
+loadAddon("Enemies.lua")
 loadAddon("Minimap.lua")
 loadAddon("Options.lua")
 
@@ -412,11 +467,36 @@ print("win/loss", seen.wins, NS.db.seen["Enemy"].losses)
 NS.UI:RefreshEncounters()
 local encounters = NS.UI.pages.encounters
 print("encounter rows", #encounters.rows, "count", encounters.count:GetText())
+
+local oldUnitName = UnitName
+local oldVisible = UnitIsVisible
+UnitName = function() return "Hidden", "Target" end
+NS:AddKOS("Hidden Target")
+local visibilityCalls = 0
+UnitIsVisible = function() visibilityCalls = visibilityCalls + 1; return false end
+NS.Detect:ScanUnit("target")
+assert(visibilityCalls == 1, "visibility was not checked")
+assert(NS.db.seen["Hidden Target"] == nil, "invisible focus was recorded as a sighting")
+UnitIsVisible = function() return true end
+NS.Detect:ScanUnit("target")
+assert(NS.db.seen["Hidden Target"] ~= nil, "visible target was not recorded")
+UnitName = oldUnitName
+UnitIsVisible = oldVisible
+print("visibility gate ok")
+
+NS.Detect.plateInfo["target"] = { name = "Mage Spy", enemy = true, guild = "Warsong Legacy" }
+NS.Detect.gonePlates = {}
+UnitName = function() return nil end
+local beforeStale = #chatLines
+NS.Detect:SpellCast("target", 1784)
+assert(#chatLines == beforeStale, "stale plate name used for a stealth alert")
+UnitName = oldUnitName
+print("stale plate name ignored")
 print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.4.2", "version mismatch")
+assert(NS.VERSION == "0.5.0", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -438,3 +518,203 @@ watcher.scripts.OnEvent(watcher, "ADDON_ACTION_BLOCKED", "WarsongWatch", "Target
 assert(#NS.Blocked == 1 and NS.Blocked[1].func == "TargetUnit()", "blocked action not recorded")
 print("blocked recorded", NS.Blocked[1].event, NS.Blocked[1].addon, NS.Blocked[1].func)
 print("OK6")
+
+print("=== SIGHTING SYNC ===")
+NS:AddKOS("Sync Target", "ganker")
+local syncTarget = NS:KOSEntry("Sync Target")
+syncTarget.seenBy = "Mage Spy"
+local observation = "n=Sync Target|t=" .. b36(1700000010)
+	.. "|b=Peer One|g=New Guild|m=" .. b36(1420) .. "|c=MAGE|l=" .. b36(60)
+local editWatermark = NS.db.sync.lastSync or 0
+NS.Sync:ApplyObservation("P", "Peer One", observation, "Peer One")
+assert((NS.db.sync.lastSync or 0) == editWatermark, "observation advanced the edit watermark")
+assert(syncTarget.lastSeen == 1700000010, "observation last-seen missing")
+assert(syncTarget.seenBy == "Peer One", "observation seen-by missing")
+assert(syncTarget.seenMap == 1420, "observation location missing")
+assert(syncTarget.guild == "New Guild", "observation guild missing")
+assert(syncTarget.class == "MAGE" and syncTarget.level == 60, "observation class/level missing")
+assert(syncTarget.reasons.ganker == true, "observation clobbered reasons")
+assert(NS.db.seen["Sync Target"].lastSeen == 1700000010, "seen record not updated")
+print("observation", syncTarget.seenBy, NS:SeenLocationName(syncTarget), syncTarget.guild)
+
+NS.Sync:ApplyObservation("P", "Peer Two", "n=Sync Target|t=" .. b36(1700000005) .. "|b=Peer Two", "Peer Two")
+assert(syncTarget.lastSeen == 1700000010 and syncTarget.seenBy == "Peer One", "stale observation overwrote newer")
+
+syncTarget.deleted = true
+NS.Sync:ApplyObservation("P", "Peer One", "n=Sync Target|t=" .. b36(1700000020) .. "|b=Peer One", "Peer One")
+assert(syncTarget.deleted == true, "observation resurrected a tombstone")
+syncTarget.deleted = nil
+
+local built = NS.Sync:BuildRecord("P", "Sync Target")
+assert(built and built:find("ls=", 1, true), "record does not carry last seen")
+assert(built:find("sm=", 1, true), "record does not carry seen location")
+
+NS.db.seen["Seeded"] = {
+	lastSeen = 1700000030,
+	seenBy = "Peer One",
+	map = 1420,
+	guild = "Seeded Guild",
+	class = "MAGE",
+	level = 60,
+}
+NS:AddKOS("Seeded", "ganker")
+local seeded = NS:KOSEntry("Seeded")
+assert(seeded.lastSeen == 1700000030 and seeded.seenBy == "Peer One", "add did not seed last seen")
+assert(seeded.seenMap == 1420 and seeded.guild == "Seeded Guild", "add did not seed seen data")
+print("seeded", seeded.seenBy, NS:SeenLocationName(seeded), seeded.guild)
+
+NS.Sync.bulk = {}
+NS.Sync.outbox = {}
+NS.Sync:QueueObservation("P", "Sync Target")
+local queuedObs = NS.Sync.bulk[1] or NS.Sync.outbox[1]
+assert(queuedObs and queuedObs.message:find("^W1|O|P|"), "observation not queued")
+
+NS:AddKOS("Observed Target")
+NS.Sync:ProcessMessage("W1|O|P|Peer One|n=Observed Target|t=" .. b36(1700000040)
+	.. "|b=Peer One|g=ObsGuild|m=" .. b36(1420), "Peer One")
+local observed = NS:KOSEntry("Observed Target")
+assert(observed.lastSeen == 1700000040 and observed.seenBy == "Peer One", "observation message not applied")
+assert(observed.guild == "ObsGuild" and observed.seenMap == 1420, "observation message fields")
+
+NS.Sync:ProcessMessage("W1|R|P|Peer One|n=Observed Target|r=0001|s=1|t=" .. b36(1700000050)
+	.. "|ls=" .. b36(1700000060) .. "|lb=Peer One|sm=" .. b36(1420)
+	.. "|g=ObsGuild", "Peer One")
+assert(observed.lastSeen == 1700000060, "edit record did not carry last seen")
+print("observed", queuedObs.message:match("^W1|O|P|"), observed.lastSeen)
+
+print("=== ENEMIES WINDOW ===")
+NS.Detect.active["guid-test"] = {
+	name = "Near Enemy",
+	enemy = true,
+	kos = true,
+	lastSeen = NS:Now(),
+	map = 1420,
+	zone = nil,
+	class = "MAGE",
+	level = 60,
+	guild = "Warsong Legacy",
+	token = "target",
+}
+local enemyList = NS.Detect:EnemyList()
+assert(#enemyList >= 1 and enemyList[1].name, "enemy list empty")
+NS.Enemies:Show()
+assert(NS.Enemies.frame:IsShown(), "enemies window did not show")
+NS.Enemies:Refresh()
+assert(NS.Enemies.rows[1].item and NS.Enemies.rows[1].item.name, "enemy row not filled")
+assert(NS.Enemies:TargetMacro("Mage Spy") == "/targetexact Mage Spy", "target macro")
+assert(NS.Enemies.rows[1].clicks and #NS.Enemies.rows[1].clicks == 1
+	and NS.Enemies.rows[1].clicks[1] == "AnyUp", "secure row should register AnyUp only")
+
+local oldCombat = InCombatLockdown
+InCombatLockdown = function() return true end
+NS.Enemies:SetShown(false)
+assert(NS.db.options.enemies.shown == false and NS.Enemies.pendingShown == false, "combat hide not deferred")
+InCombatLockdown = function() return false end
+NS.Enemies.events.scripts.OnEvent(NS.Enemies.events, "PLAYER_REGEN_ENABLED")
+assert(NS.Enemies.pendingShown == nil, "deferred hide not applied")
+assert(not NS.Enemies.frame:IsShown(), "deferred hide did not hide the frame")
+NS.Enemies:Show()
+InCombatLockdown = oldCombat
+NS.Enemies:Hide()
+SlashCmdList["WARSONGWATCH"]("enemies")
+assert(NS.Enemies.frame:IsShown(), "/ww enemies did not show the window")
+print("enemy list", #enemyList, NS.Enemies:TargetMacro("Near Enemy"))
+
+print("=== ANNOUNCEMENTS ===")
+NS.db.options.announce.mode = "kos"
+NS.db.options.announce.group = true
+NS.db.options.announce.guild = true
+NS.db.options.announce.channel = false
+local beforeSent = #sentChat
+NS:BroadcastAlert("KOS: Test", "kos")
+assert(#sentChat == beforeSent + 2, "KOS announcement destinations")
+assert(sentChat[#sentChat - 1].chatType == "PARTY", "party announcement missing")
+assert(sentChat[#sentChat].chatType == "GUILD", "guild announcement missing")
+
+beforeSent = #sentChat
+NS:BroadcastAlert("Enemy: Test", "enemy")
+assert(#sentChat == beforeSent, "enemy announced in KOS-only mode")
+NS.db.options.announce.mode = "all"
+NS:BroadcastAlert("Enemy: Test", "enemy")
+assert(#sentChat == beforeSent + 2, "all-enemy announcement missing")
+NS.db.options.announce.mode = "off"
+beforeSent = #sentChat
+NS:BroadcastAlert("KOS: Test", "kos")
+assert(#sentChat == beforeSent, "announcement sent while off")
+
+local oldChannelList = GetChannelList
+GetChannelList = function() return 1, "WorldDefense", false, 2, "World", false end
+NS.db.options.announce.mode = "kos"
+NS.db.options.announce.group = false
+NS.db.options.announce.guild = false
+NS.db.options.announce.channel = true
+NS.db.options.announce.channelName = "World"
+local beforeOpened = #openedChat
+NS:BroadcastAlert("KOS: Channel", "kos")
+assert(#openedChat == beforeOpened + 1, "channel announcement not prepared")
+assert(openedChat[#openedChat]:find("/2 ", 1, true), "channel exact match was not preferred")
+GetChannelList = oldChannelList
+NS.db.options.announce.channel = false
+NS.db.options.announce.channelName = ""
+print("announcements", #sentChat, #openedChat)
+
+print("=== ALERTS ===")
+NS.db.options.announce.mode = "off"
+NS.db.options.pauseOnTaxi = false
+NS.db.options.alertChat = true
+NS.db.options.sound = false
+NS.db.options.popup = false
+NS.db.options.alertKinds.stealth = true
+NS.db.options.alertKinds.targeting = true
+NS.Detect.alertAt = {}
+local beforeChat = #chatLines
+NS.Detect:Alert("stealth", "S:Stealth Test", "Stealth Test", "Test Guild")
+assert(#chatLines == beforeChat + 1, "stealth alert missing")
+assert(chatLines[#chatLines]:find("Stealth", 1, true), "stealth alert text")
+NS.Detect:Alert("stealth", "S:Stealth Test", "Stealth Test", "Test Guild")
+assert(#chatLines == beforeChat + 1, "stealth alert ignored its cooldown")
+
+UnitOnTaxi = function() return true end
+NS.db.options.pauseOnTaxi = true
+NS.Detect:Alert("stealth", "S:Taxi Test", "Taxi Test", "Test Guild")
+assert(#chatLines == beforeChat + 1, "taxi did not pause alerts")
+UnitOnTaxi = function() return false end
+NS.db.options.pauseOnTaxi = false
+
+NS.Detect.plateInfo["target"] = { name = "Mage Spy", enemy = true, guild = "Warsong Legacy" }
+NS.Detect.castAt = {}
+NS.Detect.alertAt = {}
+beforeChat = #chatLines
+NS.Detect:SpellCast("target", 1784)
+assert(#chatLines == beforeChat + 1, "stealth cast did not alert")
+assert(chatLines[#chatLines]:find("Stealth", 1, true), "stealth cast alert text")
+
+local oldUnitIsUnit = UnitIsUnit
+UnitIsUnit = function(left, right) return left == "targettarget" and right == "player" end
+NS.Detect.targetingAt = {}
+NS.Detect.targetingAlerted = {}
+NS.Detect.alertAt = {}
+beforeChat = #chatLines
+NS.Detect:CheckTargeting("target", "Mage Spy", "Warsong Legacy")
+assert(#chatLines == beforeChat + 1, "targeting alert missing")
+assert(chatLines[#chatLines]:find("Targeting you", 1, true), "targeting alert text")
+NS.Detect:CheckTargeting("target", "Mage Spy", "Warsong Legacy")
+assert(#chatLines == beforeChat + 1, "targeting alert repeated immediately")
+UnitIsUnit = oldUnitIsUnit
+print("alerts", #chatLines)
+
+print("=== FOREIGN BLOCK FILTER ===")
+beforeChat = #chatLines
+local beforeBlocked = #NS.Blocked
+NS.BlockWatcher.scripts.OnEvent(NS.BlockWatcher, "ADDON_ACTION_BLOCKED", "OpenMap", "Frame:SetPassThroughButtons()")
+assert(#chatLines == beforeChat, "foreign addon block was echoed to chat")
+assert(#NS.Blocked == beforeBlocked + 1, "foreign addon block not recorded for /ww debug")
+assert(NS.Blocked[#NS.Blocked].foreign == true, "foreign block not marked")
+NS.BlockWatcher.scripts.OnEvent(NS.BlockWatcher, "ADDON_ACTION_BLOCKED", "WarsongWatch", "Frame:SetPassThroughButtons()")
+assert(#chatLines == beforeChat + 1, "own block did not print")
+local beforeMacroChat = #chatLines
+NS.BlockWatcher.scripts.OnEvent(NS.BlockWatcher, "MACRO_ACTION_BLOCKED", "SetRaidTarget()")
+assert(#chatLines == beforeMacroChat + 1, "macro refusal did not print")
+NS:PrintDebug()
+print("blocked filter", #NS.Blocked)
+print("OK7")
