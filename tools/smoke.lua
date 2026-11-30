@@ -530,7 +530,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.6.1", "version mismatch")
+assert(NS.VERSION == "0.7.0", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -633,6 +633,7 @@ local enemyList = NS.Detect:EnemyList()
 assert(#enemyList >= 1 and enemyList[1].name, "enemy list empty")
 NS.Enemies:Show()
 assert(NS.Enemies.frame:IsShown(), "enemies window did not show")
+NS.Enemies.scroll:SetWidth(500)
 NS.Enemies:Refresh()
 assert(NS.Enemies.rows[1].item and NS.Enemies.rows[1].item.name, "enemy row not filled")
 assert(NS.Enemies:TargetMacro("Mage Spy") == "/targetexact Mage Spy", "target macro")
@@ -666,6 +667,14 @@ assert(enemyRow.baseBg and enemyRow.baseBg[1] ~= 1, "class background not applie
 enemyOptions.classBackground = false
 NS.Enemies:Refresh()
 assert(enemyRow.baseBg[1] == 1, "class background not cleared")
+enemyOptions.showGuild = false
+NS.Enemies:Refresh()
+assert(not enemyRow.guild:IsShown(), "guild column shown by default")
+enemyOptions.showGuild = true
+NS.Enemies:Refresh()
+assert(enemyRow.guild:IsShown(), "guild column not shown")
+enemyOptions.showGuild = false
+NS.Enemies:Refresh()
 enemyOptions.outline = true
 NS.Enemies:ApplyFonts()
 assert(enemyRow.name.fontFlags == "OUTLINE", "outline not applied")
@@ -707,6 +716,10 @@ InCombatLockdown = oldCombat
 NS.Enemies:Hide()
 SlashCmdList["WARSONGWATCH"]("enemies")
 assert(NS.Enemies.frame:IsShown(), "/ww enemies did not show the window")
+NS.UI:ShowSettings()
+assert(NS.UI.activeTab == "settings" and NS.UI.pages.settings:IsShown(), "settings tab did not open")
+assert(NS.Options.widthSlider and NS.Options.scaleSlider, "settings controls not built")
+NS.UI:SetTab("kos")
 print("enemy list", #enemyList, NS.Enemies:TargetMacro("Near Enemy"))
 
 print("=== UNIT MENU ===")
@@ -765,6 +778,10 @@ pressKey()
 assert(#sentChat == beforeSent + 2, "guild announcement not sent on a key press")
 assert(sentChat[#sentChat].chatType == "GUILD", "guild announcement not sent on a key press")
 assert(#NS.AnnounceQueue == 0, "queue not drained after a key press")
+
+beforeSent = #sentChat
+NS:BroadcastAlert("Targeting: Test", "targeting")
+assert(#sentChat == beforeSent and #NS.AnnounceQueue == 0, "targeting alert was announced")
 
 beforeSent = #sentChat
 NS:BroadcastAlert("Enemy: Test", "enemy")

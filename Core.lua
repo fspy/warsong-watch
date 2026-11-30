@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.6.1"
+	return "0.7.0"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -99,6 +99,7 @@ local DEFAULTS = {
 			classIcons = false,
 			classBackground = false,
 			markers = true,
+			showGuild = false,
 			levelColors = false,
 			outline = false,
 			scale = 1,
@@ -800,6 +801,11 @@ function NS:QueueChannelMessage(text)
 end
 
 function NS:BroadcastAlert(text, kind)
+	-- A “targeting you” warning is for the player being targeted; it is not
+	-- useful in party, guild or channel chat.
+	if kind == "targeting" then
+		return
+	end
 	local options = NS.db and NS.db.options
 	local announce = options and options.announce
 	if not announce then

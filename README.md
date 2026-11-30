@@ -3,7 +3,7 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.6.1` — list, guilds, live sync, synced sightings, a floating
+> Status: `0.7.0` — list, guilds, live sync, synced sightings, a floating
 > enemies window with display options and saved size, and configurable
 > alerts/announcements. Map pins are next.
 
@@ -45,8 +45,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 
 - Click the **horn** on the minimap. `/ww` toggles the window (same as Open Warsong Watch);
   `/ww enemies` toggles the floating enemies list; `/ww settings` opens settings.
-- Right-click the horn, or use Game Menu → Options → AddOns → Warsong Watch for
-  settings.
+- Right-click the horn, use `/ww settings`, or use the **Open Warsong Watch
+  settings** button on Game Menu → Options → AddOns → Warsong Watch. Settings
+  are the **Settings** tab in the main window.
 - **Kill on Sight**: add a name, use your current target, pick reasons with the
   toggle chips, save. Class and level are captured from your target (secret
   values are skipped); adding a name by hand, the **Class** dropdown lets you
@@ -69,8 +70,8 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   Click a name to target it; right-click to add/edit Kill on Sight, watch the
   guild, or remove it from encounters. Drag the title bar to move it; drag the
   bottom-right corner to resize. Class icons, class-colored row backgrounds,
-  TGT/KOS/GLD markers, level colors, outline text, window scale and width are
-  set in **Enemies window** in options.
+  TGT/KOS/GLD markers, level colors, outline text, the guild column (off by
+  default), window scale and width are set in **Enemies window** in Settings.
   It remembers its position and size, can be hidden from options or with
   `/ww enemies`, and reopens on a new KOS/watched-guild/any-enemy alert
   (“Reopen on new sightings”, on by default).
@@ -79,8 +80,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 - **Alerts**: choose per event (Kill on Sight, watched guild, any enemy, stealth,
   targeting you) whether to show a chat line, play a sound and show a popup.
   Stealth warnings use the enemy's Stealth/Vanish/Shadowmeld/Prowl cast;
-  “targeting you” uses the enemy's target token within nameplate range. An
-  option pauses alerts while you are on a flight path/taxi.
+  “targeting you” uses the enemy's target token within nameplate range and
+  stays local — it is not announced to party, guild or a channel. An option
+  pauses alerts while you are on a flight path/taxi.
 - **Announcements**: send short alerts to party/raid, guild chat, or a custom
   channel. Enemy sightings default to KOS-only; choose All enemies to include
   ordinary players. Forever refuses addon guild and custom-channel posts without
@@ -133,6 +135,8 @@ chain, run `/console taintLog 2`, reproduce, and read
 - [x] Floating enemies window and shared right-click Kill-on-Sight menu
 - [x] Enemies window display options, saved size/scale, resize and auto-reopen
 - [x] Announcements to party/raid, guild and a custom channel (key-press queued)
+- [x] Settings inside the main window; KOS/Guild column headers
+- [ ] Prettier “player seen” alert popup
 - [ ] Optional map pins
 
 ## Development

@@ -16,6 +16,7 @@ local TABS = {
 	{ key = "kos", label = "Kill on Sight" },
 	{ key = "guilds", label = "Guilds" },
 	{ key = "sync", label = "Sync" },
+	{ key = "settings", label = "Settings" },
 }
 
 local function makeBackdrop(frame)
@@ -465,6 +466,9 @@ function UI:Initialize()
 	self:BuildGuildPage(self.pages.guilds)
 	self:BuildEncountersPage(self.pages.encounters)
 	self:BuildSyncPage(self.pages.sync)
+	if NS.Options and NS.Options.BuildSettingsPage then
+		NS.Options:BuildSettingsPage(self.pages.settings)
+	end
 	self:BuildEntryDialog()
 	self:BuildAlert()
 
@@ -508,6 +512,17 @@ function UI:Show()
 	end
 	self.frame:Show()
 	self:Refresh()
+end
+
+function UI:ShowSettings()
+	if not self.frame then
+		return
+	end
+	self.frame:Show()
+	self:SetTab("settings")
+	if NS.Options and NS.Options.SyncControls then
+		NS.Options:SyncControls()
+	end
 end
 
 function UI:Toggle()
@@ -739,8 +754,27 @@ function UI:BuildKOSPage(page)
 		UI:StartAdd()
 	end)
 
+	local headings = {
+		{ "Level", 8, 26, "RIGHT" },
+		{ "Name", 40 },
+		{ "Guild", 216 },
+		{ "Reasons", 350 },
+		{ "Last seen", 520, 80 },
+		{ "Where", 606 },
+	}
+	for _, heading in ipairs(headings) do
+		local text = label(page, heading[1], "GameFontHighlightSmall", C_GREY)
+		text:SetPoint("TOPLEFT", heading[2], -64)
+		if heading[3] then
+			text:SetWidth(heading[3])
+		end
+		if heading[4] then
+			text:SetJustifyH(heading[4])
+		end
+	end
+
 	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, -66)
+	scroll:SetPoint("TOPLEFT", 0, -84)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 24)
 	page.scroll = scroll
 
@@ -941,8 +975,17 @@ function UI:BuildGuildPage(page)
 		UI:StartAddGuild()
 	end)
 
+	local nameHeading = label(page, "Name", "GameFontHighlightSmall", C_GREY)
+	nameHeading:SetPoint("TOPLEFT", 8, -64)
+	local reasonsHeading = label(page, "Reasons", "GameFontHighlightSmall", C_GREY)
+	reasonsHeading:SetPoint("TOPLEFT", 320, -64)
+	local addedHeading = label(page, "Added", "GameFontHighlightSmall", C_GREY)
+	addedHeading:SetPoint("TOPRIGHT", -30, -64)
+	addedHeading:SetWidth(170)
+	addedHeading:SetJustifyH("RIGHT")
+
 	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, -66)
+	scroll:SetPoint("TOPLEFT", 0, -84)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 24)
 	page.scroll = scroll
 	local content = CreateFrame("Frame", nil, scroll)

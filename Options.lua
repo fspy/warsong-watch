@@ -1,4 +1,5 @@
--- Warsong Watch: options panel. Registered under Game Menu > Options > AddOns.
+-- Warsong Watch: the Blizzard AddOns page is a title and one button. The real
+-- controls live in the main window's Settings tab.
 
 local ADDON, NS = ...
 local Options = {}
@@ -23,41 +24,14 @@ local function trim(text)
 	return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-function Options:Initialize()
-	if self.panel then
-		return
-	end
+local function modeLabel()
+	return ANNOUNCE_LABELS[NS.db.options.announce.mode] or ANNOUNCE_LABELS.kos
+end
 
-	local canvas = CreateFrame("Frame")
-	canvas.name = "Warsong Watch"
-	self.panel = canvas
-
-	-- The Settings canvas does not scroll on its own; a scroll child keeps the
-	-- options reachable on short screens and leaves room for new sections.
-	local scroll = CreateFrame("ScrollFrame", nil, canvas, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, 0)
-	scroll:SetPoint("BOTTOMRIGHT", -4, 0)
-	local panel = CreateFrame("Frame", nil, scroll)
-	panel:SetSize(640, 700)
-	scroll:SetScrollChild(panel)
-	self.scroll = scroll
-
-	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-	title:SetPoint("TOPLEFT", 16, -16)
-	title:SetText("Warsong Watch")
-
-	local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-	subtitle:SetText("Kill-on-sight list, encounters, alerts and live sync for Warsong Legacy.")
-	subtitle:SetTextColor(0.7, 0.7, 0.7)
-
-	local version = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-	version:SetPoint("TOPRIGHT", -16, -18)
-	version:SetText("v" .. tostring(NS.VERSION or "?"))
-	version:SetTextColor(0.6, 0.6, 0.6)
-
+-- The controls, built once into the main window's Settings page.
+function Options:BuildContent(parent)
 	local function textCheck(text, x, y, get, set)
-		local check = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
+		local check = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
 		check:SetPoint("TOPLEFT", x, y)
 		if not check.Text then
 			check.Text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -72,7 +46,7 @@ function Options:Initialize()
 	end
 
 	local function cellCheck(x, y, get, set)
-		local check = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
+		local check = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
 		check:SetSize(24, 24)
 		check:SetPoint("TOPLEFT", x, y)
 		if check.Text then
@@ -86,7 +60,7 @@ function Options:Initialize()
 	end
 
 	local function section(text, y)
-		local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		local heading = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 		heading:SetPoint("TOPLEFT", 16, y)
 		heading:SetText(text)
 		heading:SetTextColor(0.92, 0.89, 0.82)
@@ -94,7 +68,7 @@ function Options:Initialize()
 	end
 
 	local function smallLabel(text, x, y, width)
-		local widget = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		local widget = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 		widget:SetPoint("TOPLEFT", x, y)
 		widget:SetText(text)
 		widget:SetTextColor(0.62, 0.62, 0.62)
@@ -105,7 +79,7 @@ function Options:Initialize()
 	end
 
 	local function valueSlider(x, y, minValue, maxValue, step, get, set, formatValue)
-		local slider = CreateFrame("Slider", nil, panel, "OptionsSliderTemplate")
+		local slider = CreateFrame("Slider", nil, parent, "OptionsSliderTemplate")
 		slider:SetPoint("TOPLEFT", x, y)
 		slider:SetWidth(180)
 		slider:SetMinMaxValues(minValue, maxValue)
@@ -141,7 +115,7 @@ function Options:Initialize()
 		return slider
 	end
 
-	local minimapCheck = textCheck("Show minimap button", 16, -56,
+	self.minimapCheck = textCheck("Show minimap button", 16, -56,
 		function() return NS.db.options.minimap ~= false end,
 		function(value)
 			NS.db.options.minimap = value
@@ -150,7 +124,7 @@ function Options:Initialize()
 			end
 		end)
 
-	local enemiesCheck = textCheck("Show enemies window", 16, -84,
+	self.enemiesCheck = textCheck("Show enemies window", 16, -84,
 		function() return NS.db.options.enemies.shown ~= false end,
 		function(value)
 			if NS.Enemies then
@@ -197,12 +171,9 @@ function Options:Initialize()
 
 	section("Announcements", -338)
 
-	local modeButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	local modeButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	modeButton:SetSize(220, 24)
 	modeButton:SetPoint("TOPLEFT", 16, -360)
-	local function modeLabel()
-		return ANNOUNCE_LABELS[NS.db.options.announce.mode] or ANNOUNCE_LABELS.kos
-	end
 	modeButton:SetText("Enemy sightings: " .. modeLabel())
 	modeButton:SetScript("OnClick", function(self)
 		local current = NS.db.options.announce.mode
@@ -216,6 +187,7 @@ function Options:Initialize()
 		NS.db.options.announce.mode = ANNOUNCE_MODES[(index % #ANNOUNCE_MODES) + 1]
 		self:SetText("Enemy sightings: " .. modeLabel())
 	end)
+	self.modeButton = modeButton
 
 	textCheck("Party / raid", 16, -388,
 		function() return NS.db.options.announce.group == true end,
@@ -227,7 +199,7 @@ function Options:Initialize()
 		function() return NS.db.options.announce.channel == true end,
 		function(value) NS.db.options.announce.channel = value end)
 
-	local channelBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+	local channelBox = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
 	channelBox:SetSize(180, 22)
 	channelBox:SetPoint("TOPLEFT", 340, -388)
 	channelBox:SetAutoFocus(false)
@@ -251,7 +223,7 @@ function Options:Initialize()
 	smallLabel("Forever blocks addon guild and channel posts; both send with your next key press. Party/raid are automatic.",
 		16, -424, 560)
 
-	local test = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	local test = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	test:SetSize(120, 24)
 	test:SetPoint("TOPLEFT", 16, -452)
 	test:SetText("Test alert")
@@ -259,7 +231,7 @@ function Options:Initialize()
 		NS:TestAlert()
 	end)
 
-	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	local open = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	open:SetSize(180, 24)
 	open:SetPoint("LEFT", test, "RIGHT", 8, 0)
 	open:SetText("Open Warsong Watch")
@@ -267,9 +239,9 @@ function Options:Initialize()
 		NS:Toggle()
 	end)
 
-	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	local note = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	note:SetPoint("TOPLEFT", 16, -484)
-	note:SetText("/ww toggles the window, /ww enemies toggles the enemies list, /ww settings opens this panel. /ww debug shows client diagnostics.")
+	note:SetText("/ww toggles the window, /ww enemies toggles the enemies list, /ww settings opens this tab. /ww debug shows client diagnostics.")
 	note:SetTextColor(0.6, 0.6, 0.6)
 	note:SetWidth(560)
 
@@ -320,8 +292,16 @@ function Options:Initialize()
 				NS.Enemies:Refresh()
 			end
 		end)
+	textCheck("Guild column", 490, -568,
+		function() return NS.db.options.enemies.showGuild == true end,
+		function(value)
+			NS.db.options.enemies.showGuild = value
+			if NS.Enemies then
+				NS.Enemies:Refresh()
+			end
+		end)
 
-	local scaleSlider = valueSlider(16, -626, 80, 150, 5,
+	self.scaleSlider = valueSlider(16, -626, 80, 150, 5,
 		function()
 			return math.floor((NS.db.options.enemies.scale or 1) * 100 + 0.5)
 		end,
@@ -334,7 +314,7 @@ function Options:Initialize()
 		function(value)
 			return ("Scale: %d%%"):format(value)
 		end)
-	local widthSlider = valueSlider(300, -626, 280, 700, 10,
+	self.widthSlider = valueSlider(300, -626, 280, 700, 10,
 		function()
 			return NS.db.options.enemies.width or 300
 		end,
@@ -347,25 +327,9 @@ function Options:Initialize()
 		function(value)
 			return ("Width: %d"):format(value)
 		end)
-	self.scaleSlider = scaleSlider
-	self.widthSlider = widthSlider
 
 	smallLabel("Drag the title bar to move the window; drag the bottom-right corner to resize. Size and scale changes apply out of combat.",
 		16, -668, 560)
-
-	canvas:SetScript("OnShow", function()
-		minimapCheck:SetChecked(NS.db.options.minimap ~= false)
-		enemiesCheck:SetChecked(NS.db.options.enemies.shown ~= false)
-		Options:SyncEnemies()
-	end)
-
-	if Settings and Settings.RegisterCanvasLayoutCategory then
-		local category = Settings.RegisterCanvasLayoutCategory(canvas, "Warsong Watch")
-		Settings.RegisterAddOnCategory(category)
-		self.category = category
-	elseif InterfaceOptions_AddCategory then
-		InterfaceOptions_AddCategory(canvas)
-	end
 end
 
 function Options:SyncEnemies()
@@ -385,7 +349,105 @@ function Options:SyncEnemies()
 	end
 end
 
+function Options:SyncControls()
+	if self.minimapCheck then
+		self.minimapCheck:SetChecked(NS.db.options.minimap ~= false)
+	end
+	if self.enemiesCheck then
+		self.enemiesCheck:SetChecked(NS.db.options.enemies.shown ~= false)
+	end
+	if self.modeButton then
+		self.modeButton:SetText("Enemy sightings: " .. modeLabel())
+	end
+	self:SyncEnemies()
+end
+
+-- The inner scroll frame of the main window's Settings tab.
+function Options:BuildSettingsPage(page)
+	if page.settingsContent then
+		return
+	end
+	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 0, 0)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 0)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(760, 800)
+	scroll:SetScrollChild(content)
+	page.settingsScroll = scroll
+	page.settingsContent = content
+
+	local title = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -12)
+	title:SetText("Settings")
+	local subtitle = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+	subtitle:SetText("Alerts, announcements and the enemies window.")
+	subtitle:SetTextColor(0.62, 0.62, 0.62)
+
+	self:BuildContent(content)
+	page:SetScript("OnShow", function()
+		Options:SyncControls()
+	end)
+end
+
+-- The Blizzard AddOns page: just the title, a description and one button.
+function Options:Initialize()
+	if self.panel then
+		return
+	end
+	local panel = CreateFrame("Frame")
+	panel.name = "Warsong Watch"
+	self.panel = panel
+
+	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText("Warsong Watch")
+
+	local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+	subtitle:SetText("Kill-on-sight list, encounters, alerts and live sync for Warsong Legacy.")
+	subtitle:SetTextColor(0.7, 0.7, 0.7)
+
+	local version = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	version:SetPoint("TOPRIGHT", -16, -18)
+	version:SetText("v" .. tostring(NS.VERSION or "?"))
+	version:SetTextColor(0.6, 0.6, 0.6)
+
+	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	note:SetPoint("TOPLEFT", 16, -58)
+	note:SetWidth(560)
+	note:SetText("Alerts, announcements, the enemies window, minimap and sync are configured inside the main window.")
+	note:SetTextColor(0.62, 0.62, 0.62)
+
+	local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	button:SetSize(240, 26)
+	button:SetPoint("TOPLEFT", 16, -92)
+	button:SetText("Open Warsong Watch settings")
+	button:SetScript("OnClick", function()
+		Options:Open()
+	end)
+
+	if Settings and Settings.RegisterCanvasLayoutCategory then
+		local category = Settings.RegisterCanvasLayoutCategory(panel, "Warsong Watch")
+		Settings.RegisterAddOnCategory(category)
+		self.category = category
+	elseif InterfaceOptions_AddCategory then
+		InterfaceOptions_AddCategory(panel)
+	end
+end
+
 function Options:Open()
+	if SettingsPanel and SettingsPanel:IsShown() and HideUIPanel then
+		HideUIPanel(SettingsPanel)
+	end
+	if NS.UI and NS.UI.ShowSettings then
+		C_Timer.After(0, function()
+			if NS.UI then
+				NS.UI:ShowSettings()
+			end
+		end)
+		return
+	end
 	if Settings and Settings.OpenToCategory and self.category then
 		Settings.OpenToCategory(self.category:GetID())
 		return

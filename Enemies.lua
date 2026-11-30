@@ -291,6 +291,7 @@ function Enemies:Refresh()
 	local icons = options.classIcons == true
 	local classBackground = options.classBackground == true
 	local markers = options.markers ~= false
+	local showGuild = options.showGuild == true
 	local levelColors = options.levelColors == true
 	local levelX = icons and 24 or 4
 	local nameX = icons and 48 or 30
@@ -352,7 +353,7 @@ function Enemies:Refresh()
 			local guildFull = row.guild.GetStringWidth
 				and (row.guild:GetStringWidth() or 0) or (#tostring(item.guild or "") * 6)
 			local guildWidth = 0
-			if item.guild and item.guild ~= "" then
+			if showGuild and item.guild and item.guild ~= "" then
 				guildWidth = math.min(80, guildFull)
 				if room - guildWidth < nameFull then
 					guildWidth = math.max(0, room - nameFull)

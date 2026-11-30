@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+
+- Settings moved into the main window. The Game Menu → Options → AddOns page
+  is now a title, a short description and an “Open Warsong Watch settings”
+  button; the real controls are the new **Settings** tab in the main window.
+  `/ww settings` and the minimap right-click open that tab.
+- Kill on Sight and Guilds lists have column headers (Level, Name, Guild,
+  Reasons, Last seen, Where; Name, Reasons, Added).
+- The enemies list has a **Guild column** option, off by default. With it off,
+  the name gets the guild’s width; with it on, the guild only takes the space
+  the name does not need.
+- “Targeting you” alerts stay local (chat line, sound, popup). They are no
+  longer sent to party/raid, guild or channel announcements.
+
 ## 0.6.1
 
 - Custom-channel announcements are rate-limited to one post every 20 seconds
