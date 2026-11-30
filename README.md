@@ -3,8 +3,9 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.5.2` — list, guilds, live sync, synced sightings, a floating
-> enemies window and configurable alerts/announcements. Map pins are next.
+> Status: `0.6.0` — list, guilds, live sync, synced sightings, a floating
+> enemies window with display options and saved size, and configurable
+> alerts/announcements. Map pins are next.
 
 ## Install
 
@@ -66,8 +67,13 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   currently around plus KOS names seen in the last 15 minutes (including
   sightings shared by guildmates).
   Click a name to target it; right-click to add/edit Kill on Sight, watch the
-  guild, or remove it from encounters. It is movable, remembers its position,
-  and can be hidden from options or with `/ww enemies`.
+  guild, or remove it from encounters. Drag the title bar to move it; drag the
+  bottom-right corner to resize. Class icons, class-colored row backgrounds,
+  TGT/KOS/GLD markers, level colors, outline text, window scale and width are
+  set in **Enemies window** in options.
+  It remembers its position and size, can be hidden from options or with
+  `/ww enemies`, and reopens on a new KOS/watched-guild/any-enemy alert
+  (“Reopen on new sightings”, on by default).
 - **Guilds**: add a guild by name or from your target's guild. Last-seen member,
   time and location are shown in the tooltip.
 - **Alerts**: choose per event (Kill on Sight, watched guild, any enemy, stealth,
@@ -77,8 +83,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   option pauses alerts while you are on a flight path/taxi.
 - **Announcements**: send short alerts to party/raid, guild chat, or a custom
   channel. Enemy sightings default to KOS-only; choose All enemies to include
-  ordinary players. Forever blocks addons from posting in public channels, so a
-  channel announcement is placed in the chat box for you to send with Enter.
+  ordinary players. Forever refuses addon guild and custom-channel posts without
+  a hardware event, so both are held and sent on your next key press (the
+  keyboard is armed before combat). Party and raid are automatic.
 - **Sync**: on/off, sync guild (default Warsong Legacy), mode (guild /
   party-raid / named peers), peer names, status and “Sync now”. Sightings of
   KOS names and watched-guild members are shared as merge-only observations,
@@ -123,7 +130,8 @@ chain, run `/console taintLog 2`, reproduce, and read
 - [x] Alerts: per-event chat, sound, popup; stealth and targeting warnings; taxi pause
 - [x] Synced sightings: last seen, location, guild, class and level
 - [x] Floating enemies window and shared right-click Kill-on-Sight menu
-- [x] Announcements to party/raid, guild and a prepared channel message
+- [x] Enemies window display options, saved size/scale, resize and auto-reopen
+- [x] Announcements to party/raid, guild and a custom channel (key-press queued)
 - [ ] Optional map pins
 
 ## Development

@@ -588,6 +588,13 @@ function Detect:Alert(kind, key, name, guild, titleOverride)
 	if NS.BroadcastAlert then
 		NS:BroadcastAlert(("%s: %s"):format(title, text), kind)
 	end
+	-- A new sighting of a Kill-on-Sight target, a watched guild member or any
+	-- enemy brings the enemies window back if the player had closed it. The
+	-- kind checks above mean this only runs for alerts that are enabled.
+	if NS.Enemies and NS.db.options.enemies.autoShow ~= false
+		and (kind == "kos" or kind == "guild" or kind == "enemy") then
+		NS.Enemies:Show()
+	end
 	self.stats[kind] = (self.stats[kind] or 0) + 1
 end
 

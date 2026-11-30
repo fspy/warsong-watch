@@ -35,16 +35,33 @@ local function widget(kind)
 	function w:RegisterForDrag() end
 	function w:SetMovable() end
 	function w:EnableMouse() end
+	function w:EnableKeyboard() end
+	function w:SetPropagateKeyboardInput() end
+	function w:SetNormalTexture() end
+	function w:SetHighlightTexture() end
+	function w:SetPushedTexture() end
+	function w:SetMinMaxValues() end
+	function w:SetValueStep() end
+	function w:SetObeyStepOnDrag() end
+	function w:SetValue(value) self.value = value end
+	function w:GetValue() return self.value end
 	function w:SetFrameStrata() end
 	function w:Raise() end
 	function w:SetToplevel() end
 	function w:SetClampedToScreen() end
 	function w:StartMoving() end
 	function w:StopMovingOrSizing() end
-	function w:GetEffectiveScale() return 1 end
+	function w:IsMoving() return false end
+	function w:GetLeft() return 0 end
+	function w:GetTop() return 0 end
+	function w:SetScale(value) self.scale = value end
+	function w:GetScale() return self.scale or 1 end
+	function w:GetEffectiveScale() return self.scale or 1 end
 	function w:GetCenter() return 500, 500 end
 	function w:SetText(text) self.textValue = text or "" end
 	function w:GetText() return self.textValue end
+	function w:GetFont() return "Fonts\\FRIZQT__.TTF", 12, self.fontFlags or "" end
+	function w:SetFont(path, size, flags) self.fontFlags = flags end
 	function w:GetFontString() return self end
 	function w:SetAlpha() end
 	function w:SetChecked(value) self.checked = value and true or false end
@@ -69,7 +86,7 @@ local function widget(kind)
 	function w:SetColorTexture() end
 	function w:SetHighlightTexture() end
 	function w:SetJustifyH() end
-	function w:SetTextColor() end
+	function w:SetTextColor(r, g, b) self.color = { r, g, b } end
 	function w:SetSpacing() end
 	function w:SetScrollChild(child) self.scrollChild = child end
 	function w:SetAttribute(name, value)
@@ -123,15 +140,10 @@ function SendChatMessage(message, chatType, language, channel)
 		channel = channel,
 	}
 end
-local openedChat = {}
-ChatFrameUtil = {
-	OpenChat = function(text)
-		openedChat[#openedChat + 1] = text
-	end,
-}
 GameTooltip = {
 	SetOwner = function() end,
 	AddLine = function() end,
+	SetText = function() end,
 	Show = function() end,
 	Hide = function() end,
 }
@@ -196,6 +208,15 @@ end
 C_ChatInfo = {
 	RegisterAddonMessagePrefix = function() return true end,
 	SendAddonMessage = function() return 0 end,
+	InChatMessagingLockdown = function() return false end,
+	SendChatMessage = function(message, chatType, language, channel)
+		sentChat[#sentChat + 1] = {
+			message = message,
+			chatType = chatType,
+			language = language,
+			channel = channel,
+		}
+	end,
 }
 C_EncodingUtil = {
 	CompressString = function(text) return text end,
@@ -297,8 +318,12 @@ print("guild kos", NS:IsGuildKOS("Warsong Legacy"))
 NS.UI:Refresh()
 local kosPage = NS.UI.pages.kos
 print("kos rows", #kosPage.rows, "empty shown", kosPage.empty:IsShown(), "count", kosPage.count:GetText())
+assert(kosPage.rows[1].seenTime, "KOS seen time column missing")
+assert(kosPage.rows[1].seenWhere, "KOS seen location column missing")
+assert(not kosPage.rows[1].meta:IsShown(), "KOS adder column should be tooltip-only")
 local guildPage = NS.UI.pages.guilds
 print("guild rows", #guildPage.rows, "count", guildPage.count:GetText())
+assert(guildPage.rows[1].meta:IsShown(), "guild adder column missing")
 
 NS.UI:SetTab("guilds")
 NS.UI:SetTab("sync")
@@ -505,7 +530,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.5.2", "version mismatch")
+assert(NS.VERSION == "0.6.0", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -614,6 +639,61 @@ assert(NS.Enemies:TargetMacro("Mage Spy") == "/targetexact Mage Spy", "target ma
 assert(NS.Enemies.rows[1].clicks and #NS.Enemies.rows[1].clicks == 1
 	and NS.Enemies.rows[1].clicks[1] == "AnyUp", "secure row should register AnyUp only")
 
+-- Display options
+local enemyOptions = NS.db.options.enemies
+local enemyRow = NS.Enemies.rows[1]
+enemyOptions.classIcons = true
+NS.Enemies:Refresh()
+assert(enemyRow.icon:IsShown(), "class icon not shown")
+enemyOptions.classIcons = false
+NS.Enemies:Refresh()
+assert(not enemyRow.icon:IsShown(), "class icon not hidden")
+enemyOptions.markers = false
+NS.Enemies:Refresh()
+assert(not enemyRow.tag:IsShown(), "row markers not hidden")
+enemyOptions.markers = true
+NS.Enemies:Refresh()
+assert(enemyRow.tag:IsShown() and enemyRow.tag:GetText() == "KOS", "row marker missing")
+enemyOptions.levelColors = false
+NS.Enemies:Refresh()
+local greyLevel = enemyRow.level.color[1]
+enemyOptions.levelColors = true
+NS.Enemies:Refresh()
+assert(enemyRow.level.color[1] ~= greyLevel, "level color not applied")
+enemyOptions.classBackground = true
+NS.Enemies:Refresh()
+assert(enemyRow.baseBg and enemyRow.baseBg[1] ~= 1, "class background not applied")
+enemyOptions.classBackground = false
+NS.Enemies:Refresh()
+assert(enemyRow.baseBg[1] == 1, "class background not cleared")
+enemyOptions.outline = true
+NS.Enemies:ApplyFonts()
+assert(enemyRow.name.fontFlags == "OUTLINE", "outline not applied")
+enemyOptions.outline = false
+NS.Enemies:ApplyFonts()
+assert(enemyRow.name.fontFlags == "", "outline not cleared")
+enemyOptions.width = 420
+enemyOptions.height = 400
+enemyOptions.scale = 1.25
+NS.Enemies:ApplyLook()
+assert(NS.Enemies.frame:GetWidth() == 420 and NS.Enemies.frame:GetHeight() == 400, "window size not applied")
+assert(NS.Enemies.frame:GetScale() == 1.25, "window scale not applied")
+enemyOptions.width = 300
+enemyOptions.height = 350
+enemyOptions.scale = 1
+NS.Enemies:ApplyLook()
+
+-- A new sighting reopens a window the player closed
+NS.Enemies:Hide()
+assert(not NS.Enemies.frame:IsShown(), "enemies window did not hide")
+NS.Detect:Alert("kos", "kos:auto", "Near Enemy", "Warsong Legacy")
+assert(NS.Enemies.frame:IsShown(), "alert did not reopen the enemies window")
+enemyOptions.autoShow = false
+NS.Enemies:Hide()
+NS.Detect:Alert("kos", "kos:auto2", "Near Enemy", "Warsong Legacy")
+assert(not NS.Enemies.frame:IsShown(), "auto-show did not respect the option")
+enemyOptions.autoShow = true
+
 local oldCombat = InCombatLockdown
 InCombatLockdown = function() return true end
 NS.Enemies:SetShown(false)
@@ -663,22 +743,38 @@ UnitName = oldMenuUnitName
 print("unit menu ok")
 
 print("=== ANNOUNCEMENTS ===")
+local function pressKey()
+	now = now + 1
+	NS.AnnounceKeys.scripts.OnKeyDown(NS.AnnounceKeys, "W")
+end
+
 NS.db.options.announce.mode = "kos"
 NS.db.options.announce.group = true
 NS.db.options.announce.guild = true
 NS.db.options.announce.channel = false
 local beforeSent = #sentChat
 NS:BroadcastAlert("KOS: Test", "kos")
-assert(#sentChat == beforeSent + 2, "KOS announcement destinations")
-assert(sentChat[#sentChat - 1].chatType == "PARTY", "party announcement missing")
-assert(sentChat[#sentChat].chatType == "GUILD", "guild announcement missing")
+assert(#sentChat == beforeSent + 1, "party announcement missing")
+assert(sentChat[#sentChat].chatType == "PARTY", "party announcement missing")
+assert(#NS.AnnounceQueue == 1, "guild announcement not queued")
+assert(NS.AnnounceQueue[1].chatType == "GUILD", "guild announcement not queued")
+now = now + 1
+NS.AnnounceFlush.scripts.OnUpdate(NS.AnnounceFlush, 0)
+assert(#sentChat == beforeSent + 1, "guild announcement sent without a hardware event")
+pressKey()
+assert(#sentChat == beforeSent + 2, "guild announcement not sent on a key press")
+assert(sentChat[#sentChat].chatType == "GUILD", "guild announcement not sent on a key press")
+assert(#NS.AnnounceQueue == 0, "queue not drained after a key press")
 
 beforeSent = #sentChat
 NS:BroadcastAlert("Enemy: Test", "enemy")
 assert(#sentChat == beforeSent, "enemy announced in KOS-only mode")
 NS.db.options.announce.mode = "all"
 NS:BroadcastAlert("Enemy: Test", "enemy")
-assert(#sentChat == beforeSent + 2, "all-enemy announcement missing")
+assert(#sentChat == beforeSent + 1, "all-enemy party announcement missing")
+assert(#NS.AnnounceQueue == 1, "all-enemy guild announcement not queued")
+pressKey()
+assert(#sentChat == beforeSent + 2, "all-enemy guild announcement missing")
 NS.db.options.announce.mode = "off"
 beforeSent = #sentChat
 NS:BroadcastAlert("KOS: Test", "kos")
@@ -691,14 +787,58 @@ NS.db.options.announce.group = false
 NS.db.options.announce.guild = false
 NS.db.options.announce.channel = true
 NS.db.options.announce.channelName = "World"
-local beforeOpened = #openedChat
+beforeSent = #sentChat
 NS:BroadcastAlert("KOS: Channel", "kos")
-assert(#openedChat == beforeOpened + 1, "channel announcement not prepared")
-assert(openedChat[#openedChat]:find("/2 ", 1, true), "channel exact match was not preferred")
+assert(#sentChat == beforeSent, "channel announcement sent without a hardware event")
+assert(#NS.AnnounceQueue == 1, "channel announcement not queued")
+assert(NS.AnnounceQueue[1].chatType == "CHANNEL", "channel announcement not queued")
+assert(NS.AnnounceQueue[1].channel == "World", "channel name not stored")
+pressKey()
+assert(#sentChat == beforeSent + 1, "channel announcement not sent on a key press")
+assert(sentChat[#sentChat].chatType == "CHANNEL", "channel chat type missing")
+assert(sentChat[#sentChat].channel == 2, "channel target id missing")
 GetChannelList = oldChannelList
 NS.db.options.announce.channel = false
 NS.db.options.announce.channelName = ""
-print("announcements", #sentChat, #openedChat)
+
+-- Chat locked (an encounter): PARTY waits for the lock, GUILD for a key press.
+local oldLockdown = C_ChatInfo.InChatMessagingLockdown
+local locked = true
+C_ChatInfo.InChatMessagingLockdown = function() return locked end
+NS.db.options.announce.group = true
+NS.db.options.announce.guild = true
+beforeSent = #sentChat
+NS:BroadcastAlert("KOS: Locked", "kos")
+assert(#sentChat == beforeSent, "announcement sent while chat is locked")
+assert(#NS.AnnounceQueue == 2, "party/guild announcements were not queued")
+NS:BroadcastAlert("KOS: Locked", "kos")
+assert(#NS.AnnounceQueue == 2, "duplicate announcement queued twice")
+pressKey()
+assert(#sentChat == beforeSent, "hardware-event send while chat is locked")
+locked = false
+now = now + 1
+NS.AnnounceFlush.scripts.OnUpdate(NS.AnnounceFlush, 0)
+assert(#sentChat == beforeSent + 1, "queued party announcement not flushed")
+assert(#NS.AnnounceQueue == 1, "guild announcement should still wait for a key")
+now = now + 1
+NS.AnnounceFlush.scripts.OnUpdate(NS.AnnounceFlush, 0)
+assert(#sentChat == beforeSent + 1, "guild announcement sent without a hardware event")
+pressKey()
+assert(#sentChat == beforeSent + 2, "queued guild announcement not sent on a key press")
+assert(#NS.AnnounceQueue == 0, "queue not drained")
+
+-- A held alert that outlived the encounter is dropped, not posted late.
+locked = true
+beforeSent = #sentChat
+NS:BroadcastAlert("KOS: Stale", "kos")
+assert(#NS.AnnounceQueue == 2, "stale test announcement not queued")
+now = now + 60
+locked = false
+NS.AnnounceFlush.scripts.OnUpdate(NS.AnnounceFlush, 0)
+assert(#sentChat == beforeSent, "expired announcement was posted")
+assert(#NS.AnnounceQueue == 0, "expired announcements not dropped")
+C_ChatInfo.InChatMessagingLockdown = oldLockdown
+print("announcements", #sentChat, #NS.AnnounceQueue)
 
 print("=== ALERTS ===")
 NS.db.options.announce.mode = "off"

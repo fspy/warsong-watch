@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: WW Chat Probe
+## Notes: Measures which chat types WoW Forever accepts from addon code. Standalone test addon, not shipped.
+## Author: Warsong Watch
+## Version: 0.0.1
+
+WWChatProbe.lua

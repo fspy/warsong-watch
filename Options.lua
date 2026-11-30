@@ -28,9 +28,19 @@ function Options:Initialize()
 		return
 	end
 
-	local panel = CreateFrame("Frame")
-	panel.name = "Warsong Watch"
-	self.panel = panel
+	local canvas = CreateFrame("Frame")
+	canvas.name = "Warsong Watch"
+	self.panel = canvas
+
+	-- The Settings canvas does not scroll on its own; a scroll child keeps the
+	-- options reachable on short screens and leaves room for new sections.
+	local scroll = CreateFrame("ScrollFrame", nil, canvas, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 0, 0)
+	scroll:SetPoint("BOTTOMRIGHT", -4, 0)
+	local panel = CreateFrame("Frame", nil, scroll)
+	panel:SetSize(640, 700)
+	scroll:SetScrollChild(panel)
+	self.scroll = scroll
 
 	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", 16, -16)
@@ -92,6 +102,43 @@ function Options:Initialize()
 			widget:SetWidth(width)
 		end
 		return widget
+	end
+
+	local function valueSlider(x, y, minValue, maxValue, step, get, set, formatValue)
+		local slider = CreateFrame("Slider", nil, panel, "OptionsSliderTemplate")
+		slider:SetPoint("TOPLEFT", x, y)
+		slider:SetWidth(180)
+		slider:SetMinMaxValues(minValue, maxValue)
+		slider:SetValueStep(step)
+		if slider.SetObeyStepOnDrag then
+			slider:SetObeyStepOnDrag(true)
+		end
+		if slider.Low then
+			slider.Low:SetText(tostring(minValue))
+		end
+		if slider.High then
+			slider.High:SetText(tostring(maxValue))
+		end
+		local function paint(value)
+			if slider.Text then
+				slider.Text:SetText(formatValue(value))
+			end
+		end
+		slider.paint = paint
+		slider:SetScript("OnValueChanged", function(self, value)
+			if self.syncing then
+				return
+			end
+			value = math.floor(value / step + 0.5) * step
+			set(value)
+			paint(value)
+		end)
+		local initial = get()
+		slider.syncing = true
+		slider:SetValue(initial)
+		slider.syncing = false
+		paint(initial)
+		return slider
 	end
 
 	local minimapCheck = textCheck("Show minimap button", 16, -56,
@@ -201,7 +248,7 @@ function Options:Initialize()
 		self:ClearFocus()
 	end)
 
-	smallLabel("Forever blocks addon posts in public channels. A channel announcement is put in the chat box for you to send with Enter.",
+	smallLabel("Forever blocks addon guild and channel posts; both send with your next key press. Party/raid are automatic.",
 		16, -424, 560)
 
 	local test = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -226,17 +273,115 @@ function Options:Initialize()
 	note:SetTextColor(0.6, 0.6, 0.6)
 	note:SetWidth(560)
 
-	panel:SetScript("OnShow", function()
+	section("Enemies window", -520)
+
+	textCheck("Class icons", 16, -544,
+		function() return NS.db.options.enemies.classIcons == true end,
+		function(value)
+			NS.db.options.enemies.classIcons = value
+			if NS.Enemies then
+				NS.Enemies:Refresh()
+			end
+		end)
+	textCheck("Row markers", 150, -544,
+		function() return NS.db.options.enemies.markers ~= false end,
+		function(value)
+			NS.db.options.enemies.markers = value
+			if NS.Enemies then
+				NS.Enemies:Refresh()
+			end
+		end)
+	textCheck("Level colors", 300, -544,
+		function() return NS.db.options.enemies.levelColors == true end,
+		function(value)
+			NS.db.options.enemies.levelColors = value
+			if NS.Enemies then
+				NS.Enemies:Refresh()
+			end
+		end)
+	textCheck("Outline text", 16, -568,
+		function() return NS.db.options.enemies.outline == true end,
+		function(value)
+			NS.db.options.enemies.outline = value
+			if NS.Enemies then
+				NS.Enemies:ApplyFonts()
+			end
+		end)
+	textCheck("Reopen on sightings", 150, -568,
+		function() return NS.db.options.enemies.autoShow ~= false end,
+		function(value)
+			NS.db.options.enemies.autoShow = value
+		end)
+	textCheck("Class-colored rows", 330, -568,
+		function() return NS.db.options.enemies.classBackground == true end,
+		function(value)
+			NS.db.options.enemies.classBackground = value
+			if NS.Enemies then
+				NS.Enemies:Refresh()
+			end
+		end)
+
+	local scaleSlider = valueSlider(16, -626, 80, 150, 5,
+		function()
+			return math.floor((NS.db.options.enemies.scale or 1) * 100 + 0.5)
+		end,
+		function(value)
+			NS.db.options.enemies.scale = value / 100
+			if NS.Enemies then
+				NS.Enemies:ApplyLook()
+			end
+		end,
+		function(value)
+			return ("Scale: %d%%"):format(value)
+		end)
+	local widthSlider = valueSlider(300, -626, 280, 700, 10,
+		function()
+			return NS.db.options.enemies.width or 300
+		end,
+		function(value)
+			NS.db.options.enemies.width = value
+			if NS.Enemies then
+				NS.Enemies:ApplyLook()
+			end
+		end,
+		function(value)
+			return ("Width: %d"):format(value)
+		end)
+	self.scaleSlider = scaleSlider
+	self.widthSlider = widthSlider
+
+	smallLabel("Drag the title bar to move the window; drag the bottom-right corner to resize. Size and scale changes apply out of combat.",
+		16, -668, 560)
+
+	canvas:SetScript("OnShow", function()
 		minimapCheck:SetChecked(NS.db.options.minimap ~= false)
 		enemiesCheck:SetChecked(NS.db.options.enemies.shown ~= false)
+		Options:SyncEnemies()
 	end)
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
-		local category = Settings.RegisterCanvasLayoutCategory(panel, "Warsong Watch")
+		local category = Settings.RegisterCanvasLayoutCategory(canvas, "Warsong Watch")
 		Settings.RegisterAddOnCategory(category)
 		self.category = category
 	elseif InterfaceOptions_AddCategory then
-		InterfaceOptions_AddCategory(panel)
+		InterfaceOptions_AddCategory(canvas)
+	end
+end
+
+function Options:SyncEnemies()
+	local width = self.widthSlider
+	if width then
+		width.syncing = true
+		width:SetValue(NS.db.options.enemies.width or 300)
+		width.syncing = false
+		width.paint(width:GetValue())
+	end
+	local scale = self.scaleSlider
+	if scale then
+		scale.syncing = true
+		scale:SetValue(math.floor((NS.db.options.enemies.scale or 1) * 100 + 0.5))
+		scale.syncing = false
+		scale.paint(scale:GetValue())
 	end
 end
 

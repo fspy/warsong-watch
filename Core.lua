@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.5.2"
+	return "0.6.0"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -96,6 +96,13 @@ local DEFAULTS = {
 			y = -180,
 			width = 300,
 			height = 350,
+			classIcons = false,
+			classBackground = false,
+			markers = true,
+			levelColors = false,
+			outline = false,
+			scale = 1,
+			autoShow = true,
 		},
 		announce = {
 			mode = "kos",       -- off | kos | all
@@ -565,9 +572,9 @@ local function trimText(text)
 	return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
--- Announcements to chat channels. Forever refuses a public-channel post made by
--- an addon without a click, so a channel announcement is put in the chat box
--- for the player to send (the same approach Spy uses).
+-- Announcement channels. Forever requires a hardware event for guild and
+-- custom-channel posts, so both go through the keyboard queue below. This
+-- lookup finds the joined channel by number or by the start of its name.
 function NS:FindChannel(name)
 	name = trimText(name):gsub("^/", "")
 	if name == "" or not GetChannelList then
@@ -601,7 +608,160 @@ end
 
 local channelWarnAt = 0
 
-function NS:PrepareChannelMessage(text)
+-- Group, guild and channel messages: call the client's chat API directly. On Forever the
+-- global SendChatMessage is only a deprecated fallback (absent when
+-- loadDeprecationFallbacks is off), and a send made through a local, a pcall or
+-- that wrapper is treated as an anonymous/insecure caller and refused with
+-- UNKNOWN().
+--
+-- GUILD and CHANNEL are refused unless the call runs inside a hardware event
+-- (measured in game, open world and combat), so those alerts wait for the
+-- player's next key press. PARTY and RAID need no hardware event; they only
+-- wait out a chat messaging lockdown (an encounter, M+, rated PvP, or a
+-- restricted instance map). The keyboard has to be taken before combat:
+-- EnableKeyboard and SetPropagateKeyboardInput are protected in combat.
+local ANNOUNCE_TTL = 30   -- seconds a held alert still makes sense
+local ANNOUNCE_GAP = 0.5  -- seconds between sends, to stay off the chat throttle
+local ANNOUNCE_MAX = 8    -- held alerts; past this the oldest is dropped
+
+NS.AnnounceQueue = {}
+
+local function chatLocked()
+	if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) then
+		return false
+	end
+	return C_ChatInfo.InChatMessagingLockdown() and true or false
+end
+
+local function destinationValid(chatType)
+	if chatType == "GUILD" then
+		return IsInGuild and IsInGuild()
+	elseif chatType == "RAID" then
+		return IsInRaid and IsInRaid()
+	elseif chatType == "PARTY" then
+		return IsInGroup and IsInGroup()
+	end
+	return false
+end
+
+local nextSendAt = 0
+
+local function prune(now)
+	local queue = NS.AnnounceQueue
+	while queue[1] and now - queue[1].at > ANNOUNCE_TTL do
+		table.remove(queue, 1)
+	end
+	return #queue
+end
+
+local function deliver(item)
+	if not (C_ChatInfo and C_ChatInfo.SendChatMessage) then
+		return false
+	end
+	if item.chatType == "CHANNEL" then
+		local id = NS:FindChannel(item.channel)
+		if not id then
+			return false
+		end
+		C_ChatInfo.SendChatMessage(item.message, "CHANNEL", nil, id)
+		return true
+	end
+	if destinationValid(item.chatType) then
+		C_ChatInfo.SendChatMessage(item.message, item.chatType)
+		return true
+	end
+	return false
+end
+
+-- PARTY/RAID: once a chat lockdown lifts, send them from a frame update.
+local announceFlush = CreateFrame("Frame")
+NS.AnnounceFlush = announceFlush
+announceFlush:Hide()
+
+announceFlush:SetScript("OnUpdate", function()
+	local now = GetTime()
+	local queue = NS.AnnounceQueue
+	if prune(now) == 0 then
+		announceFlush:Hide()
+		return
+	end
+	if chatLocked() or now < nextSendAt then
+		return
+	end
+	local item = queue[1]
+	if item.needsEvent then
+		return
+	end
+	table.remove(queue, 1)
+	nextSendAt = now + ANNOUNCE_GAP
+	deliver(item)
+end)
+
+-- GUILD/CHANNEL: the hardware event. The frame is armed at load and stays armed, so it
+-- is always in place before combat. Propagate leaves the player's keys alone;
+-- the frame only acts while the queue holds something to send.
+local announceKeys = CreateFrame("Frame")
+NS.AnnounceKeys = announceKeys
+announceKeys:SetSize(1, 1)
+announceKeys:SetPoint("TOPLEFT")
+announceKeys:Show()
+announceKeys:EnableKeyboard(true)
+if announceKeys.SetPropagateKeyboardInput then
+	announceKeys:SetPropagateKeyboardInput(true)
+end
+announceKeys:SetScript("OnKeyDown", function()
+	local queue = NS.AnnounceQueue
+	if #queue == 0 then
+		return
+	end
+	local now = GetTime()
+	if prune(now) == 0 or chatLocked() or now < nextSendAt then
+		return
+	end
+	local item = table.remove(queue, 1)
+	nextSendAt = now + ANNOUNCE_GAP
+	deliver(item)
+	if #queue == 0 and announceFlush:IsShown() then
+		announceFlush:Hide()
+	end
+end)
+
+local function queueGroupMessage(message, chatType, needsEvent, channel)
+	local queue = NS.AnnounceQueue
+	for index = 1, #queue do
+		local item = queue[index]
+		if item.message == message and item.chatType == chatType and item.channel == channel then
+			return
+		end
+	end
+	if #queue >= ANNOUNCE_MAX then
+		table.remove(queue, 1)
+	end
+	queue[#queue + 1] = {
+		message = message,
+		chatType = chatType,
+		channel = channel,
+		needsEvent = needsEvent,
+		at = GetTime(),
+	}
+	if not announceFlush:IsShown() then
+		announceFlush:Show()
+	end
+end
+
+local function sendGroupMessage(message, chatType)
+	if not (C_ChatInfo and C_ChatInfo.SendChatMessage) then
+		return false
+	end
+	if chatType == "GUILD" or chatLocked() then
+		queueGroupMessage(message, chatType, chatType == "GUILD")
+		return false
+	end
+	C_ChatInfo.SendChatMessage(message, chatType)
+	return true
+end
+
+function NS:QueueChannelMessage(text)
 	local setting = NS.db and NS.db.options and NS.db.options.announce
 	local name = trimText(setting and setting.channelName):gsub("^/", "")
 	if name == "" then
@@ -616,15 +776,9 @@ function NS:PrepareChannelMessage(text)
 		end
 		return false
 	end
-	local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
-	if not open then
-		return false
-	end
-	local ok = pcall(open, ("/%d %s"):format(id, text))
-	if ok then
-		DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ff[Warsong Watch]|r announcement ready for %s; press Enter to send."):format(channelName))
-	end
-	return ok
+	queueGroupMessage(text, "CHANNEL", true, channelName)
+	DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ff[Warsong Watch]|r announcement queued for %s; it will send with your next key press."):format(channelName))
+	return true
 end
 
 function NS:BroadcastAlert(text, kind)
@@ -643,16 +797,16 @@ function NS:BroadcastAlert(text, kind)
 	local message = "[WW] " .. tostring(text or "")
 	if announce.group then
 		if IsInRaid and IsInRaid() then
-			pcall(SendChatMessage, message, "RAID")
+			sendGroupMessage(message, "RAID")
 		elseif IsInGroup and IsInGroup() then
-			pcall(SendChatMessage, message, "PARTY")
+			sendGroupMessage(message, "PARTY")
 		end
 	end
 	if announce.guild and IsInGuild and IsInGuild() then
-		pcall(SendChatMessage, message, "GUILD")
+		sendGroupMessage(message, "GUILD")
 	end
 	if announce.channel then
-		NS:PrepareChannelMessage(message)
+		NS:QueueChannelMessage(message)
 	end
 end
 
@@ -974,6 +1128,9 @@ function NS:PrintDebug()
 			detect.scans or 0, plates,
 			tostring(detect.lastUnit or "nothing"),
 			detect.lastScanAt and ("%ds ago"):format(math.max(0, time() - detect.lastScanAt)) or "never"))
+	end
+	if #NS.AnnounceQueue > 0 then
+		out(("announcements: %d held (chat lockdown or waiting for a key press)"):format(#NS.AnnounceQueue))
 	end
 
 	local ownCount, foreignCount = 0, 0

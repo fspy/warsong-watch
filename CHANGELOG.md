@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.0
+
+- Announcements now call the client's chat API directly. On Forever the global
+  `SendChatMessage` is only a deprecated fallback, and a send through a local,
+  a `pcall` or that wrapper can be refused as an anonymous/insecure caller.
+- Guild and custom-channel chat need a hardware event on Forever (measured in
+  game, open world and combat). Both are held and sent on the player's next key
+  press. The keyboard listener is armed at load and stays armed, because
+  `EnableKeyboard`/`SetPropagateKeyboardInput` are protected in combat; it lets
+  the keys through, so movement and abilities keep working.
+- Party/raid announcements are sent directly. During a chat-messaging lockdown
+  (encounter, M+, rated PvP, restricted instance map) they are queued and sent
+  once it lifts. Held alerts expire after 30s instead of arriving stale, and
+  `/ww debug` lists a pending announcement queue.
+- Enemies window options: class icons, class-colored row backgrounds, TGT/KOS/
+  GLD row markers, level colors by difficulty, outline text, window scale and
+  width. The window can be dragged by its title bar and resized from the
+  bottom-right corner; size, scale and position are saved. The name and guild
+  columns trim to the window width, so a wider window shows more of each name.
+- Kill-on-Sight rows no longer wrap into the next row: last-seen time and
+  location are separate columns, long names/guilds/reasons are trimmed with an
+  ellipsis, and the “added by” text moved to the tooltip. Watched-guild rows
+  get the same trimming.
+- A Kill-on-Sight target, watched guild member or any enemy alert reopens the
+  enemies window if it was closed (“Reopen on new sightings”; on by default).
+- Fixed the window getting stuck on the cursor when combat started during a
+  drag: movement and resizing no longer use the protected `StartMoving`/
+  `StartSizing`; a drag that runs into combat simply stops, and deferred
+  show/hide/size changes are retried until the lockdown lifts.
+
 ## 0.5.2
 
 - Right-clicking a player target now includes a Warsong Watch section with

@@ -72,6 +72,31 @@ local function label(parent, text, font, color)
 	return text_
 end
 
+-- Trim to the pixel width with an ellipsis. FontStrings do not ellipsize on
+-- their own, and a wrapped cell in a fixed-height row bleeds into the next row.
+local function fitText(fontString, text, maxWidth)
+	text = tostring(text or "")
+	fontString:SetText(text)
+	if not maxWidth or maxWidth <= 0 or not fontString.GetStringWidth then
+		return
+	end
+	if (fontString:GetStringWidth() or 0) <= maxWidth then
+		return
+	end
+	local ellipsis = "…"
+	local low, high = 0, #text
+	while low < high do
+		local mid = math.floor((low + high + 1) / 2)
+		fontString:SetText(text:sub(1, mid) .. ellipsis)
+		if (fontString:GetStringWidth() or 0) <= maxWidth then
+			low = mid
+		else
+			high = mid - 1
+		end
+	end
+	fontString:SetText(text:sub(1, low) .. ellipsis)
+end
+
 -- Reason checkboxes ----------------------------------------------------------
 -- A grid of real checkboxes: the tick is the selected state, and clicking a
 -- ticked reason removes it. No hidden dropdown state.
@@ -610,21 +635,38 @@ local function createRow(parent)
 	row.name:SetPoint("LEFT", 40, 0)
 	row.name:SetWidth(170)
 	row.name:SetJustifyH("LEFT")
+	if row.name.SetWordWrap then
+		row.name:SetWordWrap(false)
+	end
 
 	row.guild = label(row, "", "GameFontHighlightSmall", C_GREY)
 	row.guild:SetPoint("LEFT", 216, 0)
 	row.guild:SetWidth(128)
 	row.guild:SetJustifyH("LEFT")
+	if row.guild.SetWordWrap then
+		row.guild:SetWordWrap(false)
+	end
 
 	row.reasons = label(row, "", "GameFontHighlightSmall", C_GREY)
 	row.reasons:SetPoint("LEFT", 350, 0)
 	row.reasons:SetWidth(165)
 	row.reasons:SetJustifyH("LEFT")
+	if row.reasons.SetWordWrap then
+		row.reasons:SetWordWrap(false)
+	end
 
-	row.seen = label(row, "", "GameFontHighlightSmall", C_GREY)
-	row.seen:SetPoint("LEFT", 520, 0)
-	row.seen:SetWidth(120)
-	row.seen:SetJustifyH("LEFT")
+	row.seenTime = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.seenTime:SetPoint("LEFT", 520, 0)
+	row.seenTime:SetWidth(80)
+	row.seenTime:SetJustifyH("LEFT")
+
+	row.seenWhere = label(row, "", "GameFontHighlightSmall", C_GREY)
+	row.seenWhere:SetPoint("LEFT", 606, 0)
+	row.seenWhere:SetWidth(190)
+	row.seenWhere:SetJustifyH("LEFT")
+	if row.seenWhere.SetWordWrap then
+		row.seenWhere:SetWordWrap(false)
+	end
 
 	row.meta = label(row, "", "GameFontDisableSmall", C_GREY)
 	row.meta:SetPoint("RIGHT", -30, 0)
@@ -733,6 +775,7 @@ function UI:RefreshKOS()
 		local row = page.rows[index]
 		if not row then
 			row = createRow(content)
+			row.meta:Hide()
 			page.rows[index] = row
 		end
 		row:SetWidth(width)
@@ -742,10 +785,10 @@ function UI:RefreshKOS()
 
 		local entry = item.entry
 		row.level:SetText(entry.level and tostring(entry.level) or "")
-		row.name:SetText(item.name)
+		fitText(row.name, item.name, 170)
 		local r, g, b = NS:ClassColor(entry.class)
 		row.name:SetTextColor(r, g, b)
-		row.guild:SetText(entry.guild or "")
+		fitText(row.guild, entry.guild or "", 128)
 		local labels = NS.ReasonLabels(entry.reasons or {})
 		local shown = labels[1] and labels[1] or ""
 		if #labels > 1 then
@@ -754,20 +797,14 @@ function UI:RefreshKOS()
 		if #labels > 2 then
 			shown = shown .. (" +%d"):format(#labels - 2)
 		end
-		row.reasons:SetText(shown)
+		fitText(row.reasons, shown, 165)
 		local addedWhere = NS:LocationName(entry)
 		local seenWhere = NS:SeenLocationName(entry)
-		local addedAt = entry.addedAt or entry.changed
-		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(addedAt)))
-		local seenText = ""
-		if entry.lastSeen then
-			seenText = NS:TimeAgo(entry.lastSeen)
-			if seenWhere then
-				seenText = seenText .. " · " .. seenWhere
-			end
-		end
-		row.seen:SetText(seenText)
-		row.seen:Show()
+		local seenText = entry.lastSeen and NS:TimeAgo(entry.lastSeen) or ""
+		row.seenTime:SetText(seenText)
+		local seenWidth = math.max(80, width - 606 - 32)
+		row.seenWhere:SetWidth(seenWidth)
+		fitText(row.seenWhere, seenWhere or "", seenWidth)
 
 		row.tooltipLines = {
 			{ text = item.name, color = { r, g, b } },
@@ -941,13 +978,15 @@ function UI:RefreshGuilds()
 			row = createRow(content)
 			row.guild:Hide()
 			row.level:Hide()
-			row.seen:Hide()
+			row.seenTime:Hide()
+			row.seenWhere:Hide()
 			row.name:ClearAllPoints()
 			row.name:SetPoint("LEFT", 8, 0)
 			row.name:SetWidth(300)
 			row.reasons:ClearAllPoints()
 			row.reasons:SetPoint("LEFT", 320, 0)
-			row.reasons:SetWidth(320)
+			row.reasons:SetWidth(300)
+			row.meta:SetWidth(170)
 			page.rows[index] = row
 		end
 		row:SetWidth(width)
@@ -956,11 +995,12 @@ function UI:RefreshGuilds()
 		row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.05 or 0.02)
 
 		local entry = item.entry
-		row.name:SetText(entry.name or item.key)
+		fitText(row.name, entry.name or item.key, 300)
 		row.name:SetTextColor(1, 0.82, 0)
 		local labels = NS.ReasonLabels(entry.reasons or {})
-		row.reasons:SetText(#labels > 0 and table.concat(labels, ", ") or "")
-		row.meta:SetText(("by %s · %s"):format(entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)))
+		fitText(row.reasons, #labels > 0 and table.concat(labels, ", ") or "", 300)
+		fitText(row.meta, ("by %s · %s"):format(
+			entry.addedBy or "?", NS:TimeAgo(entry.addedAt or entry.changed)), 170)
 
 		row.tooltipLines = {
 			{ text = entry.name or item.key, color = { 1, 0.82, 0 } },
