@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- The floating enemies window is smaller by default (300×350), with a thinner
+  flat red border and a more transparent dark background for a cleaner look.
+  Existing v0.5.0 windows using the old 340×420 default are resized once.
+- Rows use lighter alternating backgrounds and shorter name/guild labels; the
+  full values remain in the tooltip.
+
+
 ## 0.5.0
 
 - Sightings now sync. When a guildmate sees a Kill-on-Sight target or watched

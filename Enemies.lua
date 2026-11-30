@@ -9,7 +9,6 @@ local ADDON, NS = ...
 local Enemies = {}
 NS.Enemies = Enemies
 
-local C_BG = { 0.05, 0.05, 0.06, 0.95 }
 local C_RED = { 0.78, 0.18, 0.16 }
 local C_GREY = { 0.62, 0.62, 0.62 }
 local C_TEXT = { 0.92, 0.89, 0.82 }
@@ -21,13 +20,18 @@ local function makeBackdrop(frame)
 		return
 	end
 	frame:SetBackdrop({
-		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-		tile = true,
-		tileSize = 32,
-		edgeSize = 24,
-		insets = { left = 8, right = 8, top = 8, bottom = 8 },
+		bgFile = "Interface\\Buttons\\WHITE8X8",
+		edgeFile = "Interface\\Buttons\\WHITE8X8",
+		tile = false,
+		edgeSize = 1,
+		insets = { left = 1, right = 1, top = 1, bottom = 1 },
 	})
+	if frame.SetBackdropColor then
+		frame:SetBackdropColor(0.035, 0.035, 0.045, 0.80)
+	end
+	if frame.SetBackdropBorderColor then
+		frame:SetBackdropBorderColor(C_RED[1], C_RED[2], C_RED[3], 0.45)
+	end
 end
 
 local function label(parent, text, font, color)
@@ -93,7 +97,7 @@ function Enemies:CreateRow(parent, index)
 
 	row.bg = row:CreateTexture(nil, "BACKGROUND")
 	row.bg:SetAllPoints()
-	row.bg:SetColorTexture(1, 1, 1, 0.03)
+	row.bg:SetColorTexture(1, 1, 1, 0.02)
 
 	row.level = label(row, "", "GameFontHighlightSmall", C_GREY)
 	row.level:SetPoint("LEFT", 4, 0)
@@ -122,7 +126,7 @@ function Enemies:CreateRow(parent, index)
 	row.name:SetPoint("RIGHT", row.guild, "LEFT", -4, 0)
 
 	row:SetScript("OnEnter", function(self)
-		self.bg:SetColorTexture(1, 1, 1, 0.1)
+		self.bg:SetColorTexture(1, 1, 1, 0.07)
 		local item = self.item
 		if not item then
 			return
@@ -167,7 +171,7 @@ function Enemies:CreateRow(parent, index)
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function(self)
-		self.bg:SetColorTexture(1, 1, 1, 0.03)
+		self.bg:SetColorTexture(1, 1, 1, 0.02)
 		GameTooltip:Hide()
 	end)
 	row:SetScript("PreClick", function(self, button, down)
@@ -217,17 +221,17 @@ function Enemies:Refresh()
 			row:ClearAllPoints()
 			row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
 			row:Show()
-			row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.05 or 0.02)
+			row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.04 or 0.012)
 			row.item = item
 			row.level:SetText(item.level and tostring(item.level) or "")
-			row.name:SetText(shortText(item.name, 18))
+			row.name:SetText(shortText(item.name, 12))
 			local r, g, b = NS:ClassColor(item.class)
 			if item.targeting then
 				row.name:SetTextColor(1, 0.25, 0.25)
 			else
 				row.name:SetTextColor(r, g, b)
 			end
-			row.guild:SetText(shortText(item.guild, 12))
+			row.guild:SetText(shortText(item.guild, 11))
 			local tag = ""
 			if item.targeting then
 				tag = "TGT"
@@ -300,8 +304,16 @@ function Enemies:Initialize()
 		return
 	end
 	local options = NS.db.options.enemies
-	options.width = options.width or 340
-	options.height = options.height or 420
+	-- Treat the short-lived 0.5.0-release defaults as the old size, not a
+	-- deliberate resize (the window has no resize handle).
+	if options.width == 340 then
+		options.width = 300
+	end
+	if options.height == 420 then
+		options.height = 350
+	end
+	options.width = options.width or 300
+	options.height = options.height or 350
 
 	local frame = CreateFrame("Frame", "WarsongWatchEnemiesFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	frame:SetSize(options.width, options.height)
@@ -310,9 +322,6 @@ function Enemies:Initialize()
 	frame:SetMovable(true)
 	frame:EnableMouse(true)
 	makeBackdrop(frame)
-	local background = frame:CreateTexture(nil, "BACKGROUND")
-	background:SetAllPoints()
-	background:SetColorTexture(unpack(C_BG))
 	frame:Hide()
 	self.frame = frame
 
@@ -338,12 +347,12 @@ function Enemies:Initialize()
 		Enemies:SavePosition()
 	end)
 
-	self.title = label(frame, "Enemies", "GameFontNormalLarge", C_TEXT)
-	self.title:SetPoint("TOPLEFT", 12, -10)
+	self.title = label(frame, "Enemies", "GameFontNormal", C_TEXT)
+	self.title:SetPoint("TOPLEFT", 10, -10)
 
 	self.count = label(frame, "", "GameFontHighlightSmall", C_GREY)
-	self.count:SetPoint("TOPRIGHT", -30, -14)
-	self.count:SetWidth(120)
+	self.count:SetPoint("TOPRIGHT", -34, -12)
+	self.count:SetWidth(104)
 	self.count:SetJustifyH("RIGHT")
 
 	local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -353,9 +362,9 @@ function Enemies:Initialize()
 	end)
 
 	local divider = frame:CreateTexture(nil, "ARTWORK")
-	divider:SetColorTexture(unpack(C_RED))
-	divider:SetPoint("TOPLEFT", 10, -34)
-	divider:SetPoint("TOPRIGHT", -10, -34)
+	divider:SetColorTexture(C_RED[1], C_RED[2], C_RED[3], 0.55)
+	divider:SetPoint("TOPLEFT", 8, -32)
+	divider:SetPoint("TOPRIGHT", -8, -32)
 	divider:SetHeight(1)
 
 	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")

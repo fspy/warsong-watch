@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.5.0"
+	return "0.5.1"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -94,8 +94,8 @@ local DEFAULTS = {
 			point = "TOPLEFT",
 			x = 24,
 			y = -180,
-			width = 340,
-			height = 420,
+			width = 300,
+			height = 350,
 		},
 		announce = {
 			mode = "kos",       -- off | kos | all
