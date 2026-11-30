@@ -3,7 +3,7 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.6.0` — list, guilds, live sync, synced sightings, a floating
+> Status: `0.6.1` — list, guilds, live sync, synced sightings, a floating
 > enemies window with display options and saved size, and configurable
 > alerts/announcements. Map pins are next.
 
@@ -85,7 +85,8 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   channel. Enemy sightings default to KOS-only; choose All enemies to include
   ordinary players. Forever refuses addon guild and custom-channel posts without
   a hardware event, so both are held and sent on your next key press (the
-  keyboard is armed before combat). Party and raid are automatic.
+  keyboard is armed before combat). Party and raid are automatic; channel posts
+  are spaced 20 seconds apart to avoid the server's channel throttle.
 - **Sync**: on/off, sync guild (default Warsong Legacy), mode (guild /
   party-raid / named peers), peer names, status and “Sync now”. Sightings of
   KOS names and watched-guild members are shared as merge-only observations,

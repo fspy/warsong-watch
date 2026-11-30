@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+
+- Custom-channel announcements are rate-limited to one post every 20 seconds
+  per channel, and the limit is checked again at send time. Extra alerts stay
+  local instead of earning “The number of messages that can be sent to this
+  channel is limited”. This stays under the server's rolling channel throttle;
+  queued channel posts still expire after 30 seconds.
+
 ## 0.6.0
 
 - Announcements now call the client's chat API directly. On Forever the global

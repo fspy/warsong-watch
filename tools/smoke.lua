@@ -530,7 +530,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.6.0", "version mismatch")
+assert(NS.VERSION == "0.6.1", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -797,6 +797,8 @@ pressKey()
 assert(#sentChat == beforeSent + 1, "channel announcement not sent on a key press")
 assert(sentChat[#sentChat].chatType == "CHANNEL", "channel chat type missing")
 assert(sentChat[#sentChat].channel == 2, "channel target id missing")
+NS:BroadcastAlert("KOS: Channel 2", "kos")
+assert(#NS.AnnounceQueue == 0 and #sentChat == beforeSent + 1, "channel announcement not rate limited")
 GetChannelList = oldChannelList
 NS.db.options.announce.channel = false
 NS.db.options.announce.channelName = ""

@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.6.0"
+	return "0.6.1"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -645,6 +645,12 @@ local function destinationValid(chatType)
 end
 
 local nextSendAt = 0
+-- The server throttles public channels (roughly two posts per rolling 30s on
+-- retail; Forever reports the same notice). Space custom-channel posts well
+-- apart and drop the extras instead of earning the throttle message.
+local ANNOUNCE_CHANNEL_GAP = 20
+local channelQueuedAt = {}
+local channelSentAt = {}
 
 local function prune(now)
 	local queue = NS.AnnounceQueue
@@ -663,7 +669,13 @@ local function deliver(item)
 		if not id then
 			return false
 		end
+		local now = GetTime()
+		local sent = channelSentAt[item.channel]
+		if sent and now - sent < ANNOUNCE_CHANNEL_GAP then
+			return false
+		end
 		C_ChatInfo.SendChatMessage(item.message, "CHANNEL", nil, id)
+		channelSentAt[item.channel] = now
 		return true
 	end
 	if destinationValid(item.chatType) then
@@ -776,6 +788,12 @@ function NS:QueueChannelMessage(text)
 		end
 		return false
 	end
+	local now = GetTime()
+	local queued = channelQueuedAt[channelName]
+	if queued and now - queued < ANNOUNCE_CHANNEL_GAP then
+		return false
+	end
+	channelQueuedAt[channelName] = now
 	queueGroupMessage(text, "CHANNEL", true, channelName)
 	DEFAULT_CHAT_FRAME:AddMessage(("|cff00d4ff[Warsong Watch]|r announcement queued for %s; it will send with your next key press."):format(channelName))
 	return true
