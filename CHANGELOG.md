@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+- Right-clicking a player target now includes a Warsong Watch section with
+  “Add to Kill on Sight” (or “Edit Kill on Sight” if the player is already
+  listed). It uses the game's unit menu, so it works on target/focus and other
+  player unit frames; class, level and guild fill in when available.
+
+
 ## 0.5.1
 
 - The floating enemies window is smaller by default (300×350), with a thinner

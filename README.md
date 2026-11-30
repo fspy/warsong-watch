@@ -3,7 +3,7 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.5.1` — list, guilds, live sync, synced sightings, a floating
+> Status: `0.5.2` — list, guilds, live sync, synced sightings, a floating
 > enemies window and configurable alerts/announcements. Map pins are next.
 
 ## Install
@@ -55,7 +55,9 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   instance name otherwise — shown in the tooltip and synced. Click a row to edit; right-click or × to remove.
   A sighting updates the row's guild/class/level and adds a last-seen column
   (time and location); guildmates' sightings arrive through sync, so the list
-  stays current even when someone else sees the target.
+  stays current even when someone else sees the target. Right-clicking a player
+  target/focus frame also has **Add to Kill on Sight** (or **Edit** if already
+  listed).
 - **Encounters**: enemies seen on nameplates/target/focus/mouseover appear here
   with class, level, guild, last seen, times seen, wins/losses, zone and who saw
   them. Filters Today / 7 days / All; click to add to Kill on Sight; right-click

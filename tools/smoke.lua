@@ -242,6 +242,14 @@ MenuUtil = {
 	end,
 }
 
+local menuCallbacks = {}
+Menu = {
+	ModifyMenu = function(tag, callback)
+		menuCallbacks[tag] = menuCallbacks[tag] or {}
+		menuCallbacks[tag][#menuCallbacks[tag] + 1] = callback
+	end,
+}
+
 local addonTable = {}
 local function loadAddon(path)
 	local chunk = assert(loadfile(path))
@@ -253,6 +261,7 @@ loadAddon("Sync.lua")
 loadAddon("Detect.lua")
 loadAddon("UI.lua")
 loadAddon("Enemies.lua")
+loadAddon("Menu.lua")
 loadAddon("Minimap.lua")
 loadAddon("Options.lua")
 
@@ -496,7 +505,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.5.1", "version mismatch")
+assert(NS.VERSION == "0.5.2", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -619,6 +628,39 @@ NS.Enemies:Hide()
 SlashCmdList["WARSONGWATCH"]("enemies")
 assert(NS.Enemies.frame:IsShown(), "/ww enemies did not show the window")
 print("enemy list", #enemyList, NS.Enemies:TargetMacro("Near Enemy"))
+
+print("=== UNIT MENU ===")
+assert(NS.MenuRegistered, "unit menu not registered")
+local targetMenu = menuCallbacks["MENU_UNIT_TARGET"]
+assert(targetMenu and #targetMenu > 0, "target menu callback missing")
+local menuEntries = {}
+local menuDescription = {
+	CreateDivider = function() end,
+	CreateTitle = function(_, text) menuEntries.title = text end,
+	CreateButton = function(_, text, onClick)
+		menuEntries[#menuEntries + 1] = { text = text, onClick = onClick }
+	end,
+}
+targetMenu[1](nil, menuDescription, { unit = "target" })
+assert(menuEntries.title == "Warsong Watch", "menu title missing")
+local menuButton = menuEntries[#menuEntries]
+assert(menuButton and menuButton.text == "Edit Kill on Sight", "KOS edit entry missing")
+menuButton.onClick()
+assert(NS.UI.dialog:IsShown(), "menu did not open the KOS dialog")
+NS.UI.dialog:Hide()
+
+local oldMenuUnitName = UnitName
+UnitName = function() return "Menu", "Target" end
+menuEntries = {}
+targetMenu[1](nil, menuDescription, { unit = "target" })
+menuButton = menuEntries[#menuEntries]
+assert(menuButton and menuButton.text == "Add to Kill on Sight", "KOS add entry missing")
+menuButton.onClick()
+assert(NS.UI.dialog:IsShown(), "add entry did not open the dialog")
+assert(NS.UI.dialog.nameBox:GetText() == "Menu Target", "add entry lost the unit name")
+NS.UI.dialog:Hide()
+UnitName = oldMenuUnitName
+print("unit menu ok")
 
 print("=== ANNOUNCEMENTS ===")
 NS.db.options.announce.mode = "kos"
