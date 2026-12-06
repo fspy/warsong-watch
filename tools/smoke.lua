@@ -518,6 +518,17 @@ UnitName = oldUnitName
 UnitIsVisible = oldVisible
 print("visibility gate ok")
 
+-- Secret values: unit reads can hand back a secret string in a tainted path,
+-- and retail Forever throws if it is compared. The guard must come first.
+local oldIsSecret = issecretvalue
+issecretvalue = function(value) return value == "Secretname" end
+UnitName = function() return "Secretname", nil end
+assert(NS:UnitFullName("nameplate1") == nil, "secret name leaked through UnitFullName")
+assert(NS:JoinSurname("Secretname", nil) == nil, "secret name leaked through JoinSurname")
+issecretvalue = oldIsSecret
+UnitName = oldUnitName
+print("secret name guard ok")
+
 NS.Detect.plateInfo["target"] = { name = "Mage Spy", enemy = true, guild = "Warsong Legacy" }
 NS.Detect.gonePlates = {}
 UnitName = function() return nil end

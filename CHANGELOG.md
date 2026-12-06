@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- Fixed the "attempt to compare local 'first' (a secret string value, while
+  execution tainted by 'WarsongWatch')" error when a nameplate was read from a
+  tainted path. `UnitFullName` now rejects a secret name before any comparison;
+  `JoinSurname` and `NormalizeName` use the same order.
+
 ## 0.7.0
 
 - Settings moved into the main window. The Game Menu → Options → AddOns page

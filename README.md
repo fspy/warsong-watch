@@ -3,7 +3,7 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.7.0` — list, guilds, live sync, synced sightings, a floating
+> Status: `0.7.1` — list, guilds, live sync, synced sightings, a floating
 > enemies window with display options and saved size, and configurable
 > alerts/announcements. Map pins are next.
 

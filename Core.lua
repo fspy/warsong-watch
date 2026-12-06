@@ -185,16 +185,16 @@ local function surnameSeparator()
 end
 
 function NS:JoinSurname(first, surname)
-	if type(first) ~= "string" or first == "" then
-		return nil
-	end
 	if issecretvalue and issecretvalue(first) then
 		return nil
 	end
-	if type(surname) ~= "string" or surname == "" then
-		return first
+	if type(first) ~= "string" or first == "" then
+		return nil
 	end
 	if issecretvalue and issecretvalue(surname) then
+		return first
+	end
+	if type(surname) ~= "string" or surname == "" then
 		return first
 	end
 	local tail = surnameSeparator() .. surname
@@ -212,6 +212,11 @@ end
 
 function NS:UnitFullName(unit)
 	local first, surname = UnitName(unit)
+	-- Nameplates in a tainted call path can hand back a secret string. Compare
+	-- against it and Lua throws, so reject it before any equality test.
+	if issecretvalue and issecretvalue(first) then
+		return nil
+	end
 	if type(first) ~= "string" or first == "" or first == UNKNOWNOBJECT then
 		return nil
 	end
@@ -231,6 +236,9 @@ end
 
 function NS:NormalizeName(name)
 	if type(name) ~= "string" then
+		return nil
+	end
+	if issecretvalue and issecretvalue(name) then
 		return nil
 	end
 	name = name:gsub("^%s+", ""):gsub("%s+$", "")
