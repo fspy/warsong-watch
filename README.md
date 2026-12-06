@@ -3,7 +3,7 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.8.0` — list, guilds, live sync, synced sightings, a floating
+> Status: `0.8.1` — list, guilds, live sync, synced sightings, a floating
 > enemies window with display options and saved size, configurable
 > alerts/announcements, and a redesigned alert card with custom sounds.
 
@@ -86,13 +86,10 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   target token within nameplate range and stays local — it is not announced to
   party, guild or a channel. An option pauses alerts while you are on a flight
   path/taxi.
-- **Alert sounds**: click the sound name on an alert row in Settings to pick its
-  sound per event — the imported Spy sounds, client SoundKits, or Off. To use
-  your own, put `kos`, `guild`, `enemy`, `stealth` or `targeting` `.ogg` (or
-  `.mp3`) files in `Interface/AddOns/WarsongWatchSounds/`; the file for an event
-  replaces that event's entry. If a chosen file is missing, the event falls back
-  to a client SoundKit instead of going silent. `scripts/import-spy-sounds.sh`
-  copies Spy's sounds into that folder for a local install.
+- **Alert sounds**: the sounds ship inside the addon (`Media/Sounds/`). Click the
+  sound name on an alert row in Settings to pick it per event — the bundled Spy
+  set, client SoundKits, or Off. If a chosen file is missing, the event falls
+  back to a client SoundKit instead of going silent.
 - **Announcements**: send short alerts to party/raid, guild chat, or a custom
   channel. Enemy sightings default to KOS-only; choose All enemies to include
   ordinary players. Forever refuses addon guild and custom-channel posts without
@@ -147,7 +144,7 @@ chain, run `/console taintLog 2`, reproduce, and read
 - [x] Announcements to party/raid, guild and a custom channel (key-press queued)
 - [x] Settings inside the main window; KOS/Guild column headers
 - [x] Prettier “player seen” alert popup with class/kind styling
-- [x] Custom per-event alert sounds, with a Spy import script
+- [x] Custom per-event alert sounds, bundled with the addon
 
 ## Development
 
@@ -163,8 +160,6 @@ Local workflow:
 
 - `scripts/deploy.sh [AddOns path]` — copy the working tree into AddOns for a
   manual in-game test.
-- `scripts/import-spy-sounds.sh [AddOns path]` — copy Spy's alert sounds into
-  `AddOns/WarsongWatchSounds/` (outside this repo; Spy is All Rights Reserved).
 - `scripts/uninstall.sh [AddOns path]` — remove that copy before WoWUp installs
   or updates.
 - `scripts/package.sh [version]` — build `dist/WarsongWatch-<version>-forever.zip`
@@ -219,3 +214,6 @@ gh secret set DISCORD_WEBHOOK --repo fspy/warsong-watch
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The alert audio in `Media/Sounds/` is from Spy and is not covered by the MIT
+license; see [Media/Sounds/ATTRIBUTION.md](Media/Sounds/ATTRIBUTION.md).

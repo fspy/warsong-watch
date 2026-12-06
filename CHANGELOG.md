@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1
+
+- Alert sounds now ship inside the addon (`Media/Sounds/`) instead of relying on
+  a parallel `WarsongWatchSounds` folder. They play on the Master channel so
+  they follow the master volume rather than the effects slider.
+- The sounds are Spy's, credited in `Media/Sounds/ATTRIBUTION.md`; the MIT
+  license covers the code, not those audio files.
+
 ## 0.8.0
 
 - The “player seen” alert is now floating text over the world instead of a

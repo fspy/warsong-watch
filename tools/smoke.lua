@@ -189,11 +189,12 @@ SOUNDKIT = {
 	READY_CHECK = 5,
 	TELL_MESSAGE = 6,
 }
-local playedFiles, playedKits, availableFiles = {}, {}, {}
+local playedFiles, playedKits, playedChannels, availableFiles = {}, {}, {}, {}
 function PlaySound(kit) playedKits[#playedKits + 1] = kit end
 function PlaySoundFile(path, channel)
 	if availableFiles[path] then
 		playedFiles[#playedFiles + 1] = path
+		playedChannels[#playedChannels + 1] = channel
 		return true
 	end
 	return false
@@ -557,7 +558,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.8.0", "version mismatch")
+assert(NS.VERSION == "0.8.1", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -932,10 +933,11 @@ UnitIsUnit = oldUnitIsUnit
 print("alerts", #chatLines)
 
 print("=== ALERT SOUNDS ===")
-local folder = "Interface\\AddOns\\WarsongWatchSounds\\"
+local folder = "Interface\\AddOns\\WarsongWatch\\Media\\Sounds\\"
 availableFiles[folder .. "kos.ogg"] = true
 assert(NS.Sounds:PlayFor("kos"), "custom kos sound did not play")
 assert(playedFiles[#playedFiles] == folder .. "kos.ogg", "wrong custom sound path")
+assert(playedChannels[#playedChannels] == "Master", "wrong sound channel")
 availableFiles[folder .. "kos.ogg"] = nil
 availableFiles[folder .. "kos.mp3"] = true
 assert(NS.Sounds:PlayFor("kos"), "mp3 fallback did not play")

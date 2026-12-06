@@ -1,17 +1,16 @@
 -- Warsong Watch: alert sounds.
 --
--- Each alert kind picks an entry from this library (settings → Alerts → Sound).
--- File entries look in Interface\AddOns\WarsongWatchSounds\ first, then the
--- addon's Media\Sounds\ folder, then fall back to the event's client SoundKit.
--- The external folder survives addon updates (the same trick Spy uses).
+-- The sounds ship in Media\Sounds\ inside the addon. Each alert kind picks an
+-- entry from this library (settings → Alerts → Sound); a chosen file that is
+-- missing falls back to the event's client SoundKit, so an alert never goes
+-- silent.
 
 local ADDON, NS = ...
 local Sounds = {}
 NS.Sounds = Sounds
 
-local OVERRIDE_FOLDER = "Interface\\AddOns\\WarsongWatchSounds\\"
-local BUNDLED_FOLDER = "Interface\\AddOns\\WarsongWatch\\Media\\Sounds\\"
-local CHANNEL = "SFX"
+local SOUND_FOLDER = "Interface\\AddOns\\WarsongWatch\\Media\\Sounds\\"
+local CHANNEL = "Master"
 
 -- SoundKit names verified on the Forever client. Used when the selected file
 -- is missing and as the per-event fallback.
@@ -23,8 +22,7 @@ local DEFAULT_KIT = {
 	targeting = "RAID_WARNING",
 }
 
--- The picker's choices. `file` is a base name in WarsongWatchSounds; the
--- import script fills kos/guild/enemy/stealth/targeting from Spy.
+-- The picker's choices. `file` is a base name in Media\Sounds.
 local LIBRARY = {
 	{ key = "file-kos", label = "KOS sound", file = "kos" },
 	{ key = "file-guild", label = "Guild sound", file = "guild" },
@@ -85,10 +83,8 @@ function Sounds:PlayFile(base)
 	if type(base) ~= "string" or base == "" then
 		return false
 	end
-	return tryFile(OVERRIDE_FOLDER .. base .. ".ogg")
-		or tryFile(OVERRIDE_FOLDER .. base .. ".mp3")
-		or tryFile(BUNDLED_FOLDER .. base .. ".ogg")
-		or tryFile(BUNDLED_FOLDER .. base .. ".mp3")
+	return tryFile(SOUND_FOLDER .. base .. ".ogg")
+		or tryFile(SOUND_FOLDER .. base .. ".mp3")
 end
 
 function Sounds:PlayKey(key)
