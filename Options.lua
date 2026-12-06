@@ -28,8 +28,24 @@ local function modeLabel()
 	return ANNOUNCE_LABELS[NS.db.options.announce.mode] or ANNOUNCE_LABELS.kos
 end
 
+local function soundKey(kind)
+	local options = NS.db.options
+	return (options.soundFiles and options.soundFiles[kind])
+		or (NS.Sounds and NS.Sounds:DefaultKey(kind))
+end
+
+local function soundLabel(kind)
+	if NS.db.options.soundKinds[kind] == false then
+		return "Off"
+	end
+	local entry = NS.Sounds and NS.Sounds:Entry(soundKey(kind))
+	return entry and entry.label or "Default"
+end
+
 -- The controls, built once into the main window's Settings page.
 function Options:BuildContent(parent)
+	self.soundButtons = {}
+
 	local function textCheck(text, x, y, get, set)
 		local check = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
 		check:SetPoint("TOPLEFT", x, y)
@@ -148,8 +164,17 @@ function Options:BuildContent(parent)
 
 	smallLabel("Event", 16, -166)
 	smallLabel("Alert", 220, -166, 50)
-	smallLabel("Sound", 290, -166, 50)
-	smallLabel("Popup", 360, -166, 50)
+	local soundHeader = smallLabel("Sound", 290, -166, 50)
+	soundHeader:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Alert sounds")
+		GameTooltip:AddLine("Click a row to choose its sound. Custom files: put kos.ogg, guild.ogg, enemy.ogg, stealth.ogg or targeting.ogg (or .mp3) in Interface\\AddOns\\WarsongWatchSounds.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	soundHeader:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	smallLabel("Popup", 450, -166, 50)
 
 	for index, kind in ipairs(ALERT_KINDS) do
 		local y = -186 - (index - 1) * 24
@@ -157,10 +182,15 @@ function Options:BuildContent(parent)
 		cellCheck(220, y,
 			function() return NS.db.options.alertKinds[kind.key] == true end,
 			function(value) NS.db.options.alertKinds[kind.key] = value end)
-		cellCheck(290, y,
-			function() return NS.db.options.soundKinds[kind.key] == true end,
-			function(value) NS.db.options.soundKinds[kind.key] = value end)
-		cellCheck(360, y,
+		local soundButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+		soundButton:SetSize(140, 22)
+		soundButton:SetPoint("TOPLEFT", 290, y)
+		soundButton:SetText(soundLabel(kind.key))
+		soundButton:SetScript("OnClick", function(self)
+			Options:OpenSoundMenu(self, kind.key)
+		end)
+		self.soundButtons[kind.key] = soundButton
+		cellCheck(450, y,
 			function() return NS.db.options.popupKinds[kind.key] == true end,
 			function(value) NS.db.options.popupKinds[kind.key] = value end)
 	end
@@ -229,14 +259,6 @@ function Options:BuildContent(parent)
 	test:SetText("Test alert")
 	test:SetScript("OnClick", function()
 		NS:TestAlert()
-	end)
-
-	local open = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	open:SetSize(180, 24)
-	open:SetPoint("LEFT", test, "RIGHT", 8, 0)
-	open:SetText("Open Warsong Watch")
-	open:SetScript("OnClick", function()
-		NS:Toggle()
 	end)
 
 	local note = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -332,6 +354,60 @@ function Options:BuildContent(parent)
 		16, -668, 560)
 end
 
+function Options:SetSound(kind, key)
+	if key then
+		NS.db.options.soundKinds[kind] = true
+		NS.db.options.soundFiles[kind] = key
+	else
+		NS.db.options.soundKinds[kind] = false
+	end
+	self:SyncControls()
+	if key and NS.Sounds then
+		NS.Sounds:PlayFor(kind)
+	end
+end
+
+function Options:OpenSoundMenu(button, kind)
+	if not NS.Sounds then
+		return
+	end
+	if not (MenuUtil and MenuUtil.CreateContextMenu) then
+		-- Older clients: cycle through Off and the library.
+		local choices = { "off" }
+		for _, entry in ipairs(NS.Sounds:Library()) do
+			choices[#choices + 1] = entry.key
+		end
+		local current = NS.db.options.soundKinds[kind] == false and "off" or soundKey(kind)
+		local index = 1
+		for position, key in ipairs(choices) do
+			if key == current then
+				index = position
+				break
+			end
+		end
+		local nextKey = choices[(index % #choices) + 1]
+		Options:SetSound(kind, nextKey == "off" and nil or nextKey)
+		return
+	end
+	local options = NS.db.options
+	MenuUtil.CreateContextMenu(button, function(_, root)
+		root:CreateTitle("Alert sound")
+		root:CreateRadio("Off", function()
+			return options.soundKinds[kind] == false
+		end, function()
+			Options:SetSound(kind, nil)
+		end)
+		root:CreateDivider()
+		for _, entry in ipairs(NS.Sounds:Library()) do
+			root:CreateRadio(entry.label, function()
+				return options.soundKinds[kind] ~= false and soundKey(kind) == entry.key
+			end, function()
+				Options:SetSound(kind, entry.key)
+			end)
+		end
+	end)
+end
+
 function Options:SyncEnemies()
 	local width = self.widthSlider
 	if width then
@@ -358,6 +434,11 @@ function Options:SyncControls()
 	end
 	if self.modeButton then
 		self.modeButton:SetText("Enemy sightings: " .. modeLabel())
+	end
+	if self.soundButtons then
+		for kind, button in pairs(self.soundButtons) do
+			button:SetText(soundLabel(kind))
+		end
 	end
 	self:SyncEnemies()
 end

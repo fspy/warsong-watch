@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+- The “player seen” alert is now floating text over the world instead of a
+  panel: a kind-colored icon and title, the player's name large and in their
+  class color, and guild/location underneath, held together by heavy text
+  shadows. It fades in and still fades out after five seconds.
+- Custom alert sounds, with a per-event picker in Settings: the imported Spy
+  sounds, client SoundKits, or Off. Each event tries
+  `Interface/AddOns/WarsongWatchSounds/<event>.ogg` (then `.mp3`) and falls back
+  to its SoundKit, so a missing file never silences an alert. Sounds survive
+  addon updates and are not bundled. `scripts/import-spy-sounds.sh` copies
+  Spy's sounds into that folder.
+- The class picker in Add/Edit now has a solid dark background and text
+  shadows; some UI skins made the old backdrop nearly transparent.
+- Removed the redundant “Open Warsong Watch” button from Settings. It toggled
+  the window closed because Settings already lives in that window.
+
 ## 0.7.1
 
 - Fixed the "attempt to compare local 'first' (a secret string value, while

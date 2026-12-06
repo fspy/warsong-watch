@@ -181,8 +181,23 @@ C_DeathRecap = {
 		return { { sourceGUID = "Enemy-1", sourceName = "Enemy" } }
 	end,
 }
-SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 1 }
-function PlaySound() end
+SOUNDKIT = {
+	IG_MAINMENU_OPTION_CHECKBOX_ON = 1,
+	IG_QUEST_LIST_COMPLETE = 2,
+	RAID_WARNING = 3,
+	INTERFACE_SOUND_LOST_TARGET_UNIT = 4,
+	READY_CHECK = 5,
+	TELL_MESSAGE = 6,
+}
+local playedFiles, playedKits, availableFiles = {}, {}, {}
+function PlaySound(kit) playedKits[#playedKits + 1] = kit end
+function PlaySoundFile(path, channel)
+	if availableFiles[path] then
+		playedFiles[#playedFiles + 1] = path
+		return true
+	end
+	return false
+end
 issecrettable = function() return false end
 function UIFrameFadeOut() end
 
@@ -278,6 +293,7 @@ local function loadAddon(path)
 end
 
 loadAddon("Core.lua")
+loadAddon("Sounds.lua")
 loadAddon("Sync.lua")
 loadAddon("Detect.lua")
 loadAddon("UI.lua")
@@ -541,7 +557,7 @@ print("OK5")
 
 print("=== COMMANDS ===")
 print("version", NS.VERSION)
-assert(NS.VERSION == "0.7.0", "version mismatch")
+assert(NS.VERSION == "0.8.0", "version mismatch")
 assert(SlashCmdList == slashTable, "addon replaced the SlashCmdList global")
 assert(#UISpecialFrames == 0, "addon put a frame into UISpecialFrames")
 NS.UI.frame:Hide()
@@ -914,6 +930,42 @@ NS.Detect:CheckTargeting("target", "Mage Spy", "Warsong Legacy")
 assert(#chatLines == beforeChat + 1, "targeting alert repeated immediately")
 UnitIsUnit = oldUnitIsUnit
 print("alerts", #chatLines)
+
+print("=== ALERT SOUNDS ===")
+local folder = "Interface\\AddOns\\WarsongWatchSounds\\"
+availableFiles[folder .. "kos.ogg"] = true
+assert(NS.Sounds:PlayFor("kos"), "custom kos sound did not play")
+assert(playedFiles[#playedFiles] == folder .. "kos.ogg", "wrong custom sound path")
+availableFiles[folder .. "kos.ogg"] = nil
+availableFiles[folder .. "kos.mp3"] = true
+assert(NS.Sounds:PlayFor("kos"), "mp3 fallback did not play")
+assert(playedFiles[#playedFiles] == folder .. "kos.mp3", "mp3 fallback path")
+availableFiles[folder .. "kos.mp3"] = nil
+NS.db.options.soundFiles.kos = "kit-ready"
+assert(NS.Sounds:PlayFor("kos"), "chosen SoundKit did not play")
+assert(playedKits[#playedKits] == SOUNDKIT.READY_CHECK, "wrong SoundKit")
+NS.db.options.soundFiles.kos = nil
+assert(NS.Sounds:PlayFor("targeting"), "sound kit fallback failed")
+assert(playedKits[#playedKits] == SOUNDKIT.RAID_WARNING, "wrong fallback SoundKit")
+assert(NS.Options.soundButtons and NS.Options.soundButtons.kos, "sound picker buttons missing")
+assert(NS.Options.soundButtons.kos:GetText() == "KOS sound", "sound button label")
+NS.Options:SetSound("kos", "kit-ready")
+assert(NS.Options.soundButtons.kos:GetText() == "Ready check", "sound label did not update")
+NS.Options:SetSound("kos", nil)
+assert(NS.Options.soundButtons.kos:GetText() == "Off", "off label")
+NS.Options:SetSound("kos", "file-kos")
+NS.UI:ShowAlert({
+	title = "Stealth",
+	name = "Mage Spy",
+	guild = "Warsong Legacy",
+	where = "Tanaris",
+	kind = "stealth",
+	class = "MAGE",
+})
+assert(NS.UI.alert.title:GetText() == "Stealth", "alert title")
+assert(NS.UI.alert.name:GetText() == "Mage Spy", "alert name")
+assert(NS.UI.alert.detail:GetText() == "<Warsong Legacy> · Tanaris", "alert detail")
+print("sounds", #playedFiles)
 
 print("=== FOREIGN BLOCK FILTER ===")
 beforeChat = #chatLines

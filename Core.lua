@@ -16,7 +16,7 @@ local function addonVersion()
 			return version
 		end
 	end
-	return "0.7.0"
+	return "0.8.0"
 end
 NS.VERSION = addonVersion()
 NS.PREFIXES = { "WSW1", "WSW2", "WSW3", "WSW4" }
@@ -81,6 +81,7 @@ local DEFAULTS = {
 			stealth = true,
 			targeting = true,
 		},
+		soundFiles = {},
 		popupKinds = {
 			kos = true,
 			guild = true,
@@ -848,9 +849,11 @@ function NS:TestAlert()
 		DEFAULT_CHAT_FRAME:AddMessage("|cffff4444[Warsong Watch]|r Test: " .. text)
 	end
 	if NS.UI then
-		NS.UI:ShowAlert("Test alert", text)
+		NS.UI:ShowAlert({ title = "Test alert", name = "Warsong Watch is working.", kind = "kos" })
 	end
-	if SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
+	if NS.Sounds then
+		NS.Sounds:PlayFor("kos")
+	elseif SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
 		pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	end
 end

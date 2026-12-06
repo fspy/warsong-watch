@@ -578,12 +578,24 @@ function Detect:Alert(kind, key, name, guild, titleOverride)
 	end
 	local popupKinds = options.popupKinds or {}
 	if options.popup and popupKinds[kind] ~= false and NS.UI then
-		NS.UI:ShowAlert(title, text)
+		local classFile = (seen and seen.class)
+			or (NS.db.kos[name] and NS.db.kos[name].class)
+		NS.UI:ShowAlert({
+			title = title,
+			name = name,
+			guild = guild,
+			where = where,
+			kind = kind,
+			class = classFile,
+		})
 	end
 	local soundKinds = options.soundKinds or {}
-	if options.sound and soundKinds[kind] ~= false
-		and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
-		pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	if options.sound and soundKinds[kind] ~= false then
+		if NS.Sounds then
+			NS.Sounds:PlayFor(kind)
+		elseif SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
+			pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		end
 	end
 	if NS.BroadcastAlert then
 		NS:BroadcastAlert(("%s: %s"):format(title, text), kind)

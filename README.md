@@ -3,9 +3,9 @@
 Kill-on-sight list, guild watch and live sync for **World of Warcraft: Forever**
 (Interface 16001), built for the Warsong Legacy guild.
 
-> Status: `0.7.1` — list, guilds, live sync, synced sightings, a floating
-> enemies window with display options and saved size, and configurable
-> alerts/announcements. Map pins are next.
+> Status: `0.8.0` — list, guilds, live sync, synced sightings, a floating
+> enemies window with display options and saved size, configurable
+> alerts/announcements, and a redesigned alert card with custom sounds.
 
 ## Install
 
@@ -43,7 +43,7 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
 
 ## Using it
 
-- Click the **horn** on the minimap. `/ww` toggles the window (same as Open Warsong Watch);
+- Click the **horn** on the minimap. `/ww` toggles the window (same as the horn);
   `/ww enemies` toggles the floating enemies list; `/ww settings` opens settings.
 - Right-click the horn, use `/ww settings`, or use the **Open Warsong Watch
   settings** button on Game Menu → Options → AddOns → Warsong Watch. Settings
@@ -79,10 +79,20 @@ Manual download: [latest release](https://github.com/fspy/warsong-watch/releases
   time and location are shown in the tooltip.
 - **Alerts**: choose per event (Kill on Sight, watched guild, any enemy, stealth,
   targeting you) whether to show a chat line, play a sound and show a popup.
-  Stealth warnings use the enemy's Stealth/Vanish/Shadowmeld/Prowl cast;
-  “targeting you” uses the enemy's target token within nameplate range and
-  stays local — it is not announced to party, guild or a channel. An option
-  pauses alerts while you are on a flight path/taxi.
+  The popup is floating text with a kind-colored icon and title, the player's
+  name in their class color, and guild/location underneath (heavy shadows, no
+  panel). Stealth warnings use the
+  enemy's Stealth/Vanish/Shadowmeld/Prowl cast; “targeting you” uses the enemy's
+  target token within nameplate range and stays local — it is not announced to
+  party, guild or a channel. An option pauses alerts while you are on a flight
+  path/taxi.
+- **Alert sounds**: click the sound name on an alert row in Settings to pick its
+  sound per event — the imported Spy sounds, client SoundKits, or Off. To use
+  your own, put `kos`, `guild`, `enemy`, `stealth` or `targeting` `.ogg` (or
+  `.mp3`) files in `Interface/AddOns/WarsongWatchSounds/`; the file for an event
+  replaces that event's entry. If a chosen file is missing, the event falls back
+  to a client SoundKit instead of going silent. `scripts/import-spy-sounds.sh`
+  copies Spy's sounds into that folder for a local install.
 - **Announcements**: send short alerts to party/raid, guild chat, or a custom
   channel. Enemy sightings default to KOS-only; choose All enemies to include
   ordinary players. Forever refuses addon guild and custom-channel posts without
@@ -136,8 +146,8 @@ chain, run `/console taintLog 2`, reproduce, and read
 - [x] Enemies window display options, saved size/scale, resize and auto-reopen
 - [x] Announcements to party/raid, guild and a custom channel (key-press queued)
 - [x] Settings inside the main window; KOS/Guild column headers
-- [ ] Prettier “player seen” alert popup
-- [ ] Optional map pins
+- [x] Prettier “player seen” alert popup with class/kind styling
+- [x] Custom per-event alert sounds, with a Spy import script
 
 ## Development
 
@@ -153,6 +163,8 @@ Local workflow:
 
 - `scripts/deploy.sh [AddOns path]` — copy the working tree into AddOns for a
   manual in-game test.
+- `scripts/import-spy-sounds.sh [AddOns path]` — copy Spy's alert sounds into
+  `AddOns/WarsongWatchSounds/` (outside this repo; Spy is All Rights Reserved).
 - `scripts/uninstall.sh [AddOns path]` — remove that copy before WoWUp installs
   or updates.
 - `scripts/package.sh [version]` — build `dist/WarsongWatch-<version>-forever.zip`

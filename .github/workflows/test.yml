@@ -44,6 +44,12 @@ jobs:
               exit 1
             fi
           done < WarsongWatch.toc
+          for file in *.lua; do
+            if ! grep -qxF "$file" WarsongWatch.toc; then
+              echo "Lua file not listed in the TOC: $file"
+              exit 1
+            fi
+          done
 
       - name: UI smoke test
         run: lua5.1 tools/smoke.lua

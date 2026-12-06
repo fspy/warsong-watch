@@ -255,6 +255,13 @@ function UI:BuildClassPicker()
 	picker:SetFrameStrata("FULLSCREEN_DIALOG")
 	picker:SetClampedToScreen(true)
 	makeBackdrop(picker)
+	-- A solid layer under the rows: the dialog backdrop texture can be nearly
+	-- transparent with some UI skins, which left the class-colored text floating
+	-- over the world.
+	picker.background = picker:CreateTexture(nil, "BACKGROUND")
+	picker.background:SetPoint("TOPLEFT", 8, -8)
+	picker.background:SetPoint("BOTTOMRIGHT", -8, 8)
+	picker.background:SetColorTexture(0.02, 0.02, 0.03, 0.97)
 	picker:Hide()
 	picker.rows = {}
 
@@ -283,6 +290,10 @@ function UI:BuildClassPicker()
 		row.text:SetPoint("RIGHT", -22, 0)
 		row.text:SetJustifyH("LEFT")
 		row.text:SetText(classFile and classLabel(classFile) or "Unknown")
+		if row.text.SetShadowColor then
+			row.text:SetShadowColor(0, 0, 0, 1)
+			row.text:SetShadowOffset(1, -1)
+		end
 		if classFile then
 			row.text:SetTextColor(NS:ClassColor(classFile))
 		else
@@ -1112,37 +1123,129 @@ end
 -- Add or edit a player or guild. Reasons are checkboxes, so the selected state
 -- is visible and clicking a ticked reason removes it.
 
+-- Alert popup ---------------------------------------------------------------
+-- Floating text over the world, not a box: kind-colored icon and title, the
+-- name large (class-colored when known), guild and place underneath. There is
+-- deliberately no panel or border; heavy text shadows keep it readable over
+-- bright terrain without a black card.
+
+local ALERT_STYLE = {
+	kos = {
+		color = { 0.86, 0.24, 0.18 },
+		icon = "Interface\\Icons\\INV_Misc_Bone_Skull_01",
+	},
+	guild = {
+		color = { 0.95, 0.62, 0.20 },
+		icon = "Interface\\Icons\\INV_Shield_04",
+	},
+	enemy = {
+		color = { 0.78, 0.34, 0.30 },
+		icon = "Interface\\Icons\\INV_Sword_04",
+	},
+	stealth = {
+		color = { 0.62, 0.45, 0.92 },
+		icon = "Interface\\Icons\\Ability_Stealth",
+	},
+	targeting = {
+		color = { 0.95, 0.80, 0.22 },
+		icon = "Interface\\Icons\\Ability_Hunter_MarkedForDeath",
+	},
+}
+local ALERT_DEFAULT = {
+	color = { 0.80, 0.80, 0.80 },
+	icon = "Interface\\Icons\\INV_Misc_QuestionMark",
+}
+
+local function heavyShadow(fontString, offset)
+	if fontString.SetShadowColor then
+		fontString:SetShadowColor(0, 0, 0, 1)
+		fontString:SetShadowOffset(offset or 2, -(offset or 2))
+	end
+end
+
 function UI:BuildAlert()
 	if self.alert then
 		return
 	end
-	local alert = CreateFrame("Frame", "WarsongWatchAlert", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	alert:SetSize(400, 92)
-	alert:SetPoint("TOP", UIParent, "TOP", 0, -190)
+	local alert = CreateFrame("Frame", "WarsongWatchAlert", UIParent)
+	alert:SetSize(420, 118)
+	alert:SetPoint("TOP", UIParent, "TOP", 0, -176)
 	alert:SetFrameStrata("FULLSCREEN_DIALOG")
-	makeBackdrop(alert)
 	alert:Hide()
-	alert.title = label(alert, "", "GameFontNormalLarge", C_RED)
-	alert.title:SetPoint("TOPLEFT", 16, -14)
-	alert.text = label(alert, "", "GameFontHighlight", C_TEXT)
-	alert.text:SetPoint("TOPLEFT", 16, -42)
-	alert.text:SetWidth(368)
-	alert.text:SetJustifyH("LEFT")
+
+	alert.icon = alert:CreateTexture(nil, "ARTWORK")
+	alert.icon:SetSize(44, 44)
+	alert.icon:SetPoint("TOPLEFT", 8, -10)
+	alert.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+	alert.title = label(alert, "", "GameFontNormalSmall", C_RED)
+	alert.title:SetPoint("TOPLEFT", alert.icon, "TOPRIGHT", 12, -2)
+
+	alert.name = label(alert, "", "GameFontNormalLarge", C_TEXT)
+	alert.name:SetPoint("TOPLEFT", alert.title, "BOTTOMLEFT", 0, -2)
+	alert.name:SetWidth(340)
+	alert.name:SetJustifyH("LEFT")
+
+	alert.detail = label(alert, "", "GameFontHighlightSmall", C_GREY)
+	alert.detail:SetPoint("TOPLEFT", alert.name, "BOTTOMLEFT", 0, -3)
+	alert.detail:SetWidth(340)
+	alert.detail:SetJustifyH("LEFT")
+
+	heavyShadow(alert.title, 1)
+	heavyShadow(alert.name, 2)
+	heavyShadow(alert.detail, 1)
+
 	self.alert = alert
 	self.alertToken = 0
 end
 
-function UI:ShowAlert(title, text)
+function UI:ShowAlert(opts, text, kind)
 	if not self.alert then
 		return
 	end
+	if type(opts) ~= "table" then
+		opts = { title = opts, name = text, kind = kind }
+	end
 	local alert = self.alert
-	alert.title:SetText(title)
-	alert.text:SetText(text)
-	alert:SetAlpha(1)
+	local style = ALERT_STYLE[opts.kind] or ALERT_DEFAULT
+	local r, g, b = style.color[1], style.color[2], style.color[3]
+
+	alert.icon:SetTexture(style.icon)
+	alert.title:SetText(tostring(opts.title or "Alert"))
+	alert.title:SetTextColor(r, g, b)
+
+	local name = NS:NormalizeName(opts.name) or ""
+	fitText(alert.name, name, 340)
+	if opts.class then
+		alert.name:SetTextColor(NS:ClassColor(opts.class))
+	else
+		alert.name:SetTextColor(unpack(C_TEXT))
+	end
+
+	local detail = {}
+	if opts.guild and opts.guild ~= "" then
+		detail[#detail + 1] = "<" .. opts.guild .. ">"
+	end
+	if opts.where and opts.where ~= "" then
+		detail[#detail + 1] = opts.where
+	end
+	local detailText = table.concat(detail, " · ")
+	fitText(alert.detail, detailText, 340)
+	if detailText == "" then
+		alert.detail:Hide()
+	else
+		alert.detail:Show()
+	end
+
+	alert:SetAlpha(0)
 	alert:Show()
 	self.alertToken = (self.alertToken or 0) + 1
 	local token = self.alertToken
+	if UIFrameFadeIn then
+		UIFrameFadeIn(alert, 0.18, 0, 1)
+	else
+		alert:SetAlpha(1)
+	end
 	C_Timer.After(5, function()
 		if UI.alertToken ~= token then
 			return
